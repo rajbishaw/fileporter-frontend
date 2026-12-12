@@ -39,12 +39,30 @@ export function LiveHistory() {
     return () => { active = false; };
   }, [cursor, refresh]);
 
+  const [detailLoading, setDetailLoading] = useState(false);
   const openDetail = async (id: string) => {
     setError(null);
     try {
-      setDetail(await api.operationDetail({ id }));
+      setDetail(await api.operationDetail({ id, limit: 100 }));
     } catch (e) {
       setError(toAppError(e));
+    }
+  };
+  // Big operations come in pages of 100 files; append the next page.
+  const moreDetail = async () => {
+    if (!detail?.nextCursor || detailLoading) return;
+    const id = detail.summary.operationId;
+    setDetailLoading(true);
+    try {
+      const next = await api.operationDetail({ id, cursor: detail.nextCursor, limit: 100 });
+      // Ignore if the panel was closed or another operation opened meanwhile.
+      setDetail((d) => d?.summary.operationId === id && d.nextCursor === detail.nextCursor
+        ? { ...d, items: [...d.items, ...next.items], nextCursor: next.nextCursor }
+        : d);
+    } catch (e) {
+      setError(toAppError(e));
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -110,7 +128,7 @@ export function LiveHistory() {
         </div>
       )}
       <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>
-      {detail && <div className="card mt-2"><div className="row"><b className="flex-1">{detail.summary.title}</b><button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>{detail.items.length ? detail.items.map((item, index) => <div className="py-2" key={`${item.name}-${index}`}><b>{item.name}</b> · {item.action} · {item.outcome}<div className="path">{displayPath(item.from)}{item.to && ` → ${displayPath(item.to)}`}</div>{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</div>) : <p className="small muted">No file details.</p>}</div>}
+      {detail && <div className="card mt-2"><div className="row"><b className="flex-1">{detail.summary.title}</b><button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>{detail.items.length ? detail.items.map((item, index) => <div className="py-2" key={`${item.name}-${index}`}><b>{item.name}</b> · {item.action} · {item.outcome}<div className="path">{displayPath(item.from)}{item.to && ` → ${displayPath(item.to)}`}</div>{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</div>) : <p className="small muted">No file details.</p>}{detail.nextCursor && <div className="row mt-2"><span className="small muted">Showing the first {detail.items.length}</span><button className="btn sm" disabled={detailLoading} onClick={() => { void moreDetail(); }}>{detailLoading ? "Loading…" : "Show more"}</button></div>}</div>}
     </>
   );
 }

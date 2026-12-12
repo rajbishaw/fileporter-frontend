@@ -1,3 +1,8 @@
+import type { PlannedAction } from "@bindings/PlannedAction";
+import type { DuplicatesListRequest } from "@bindings/DuplicatesListRequest";
+import type { DuplicatesPage } from "@bindings/DuplicatesPage";
+import type { OperationDetailRequest } from "@bindings/OperationDetailRequest";
+import type { PlanActionsRequest } from "@bindings/PlanActionsRequest";
 import type { AcceptTransferRequest } from "@bindings/AcceptTransferRequest";
 import type { ApplyRequest } from "@bindings/ApplyRequest";
 import type { CancelRequest } from "@bindings/CancelRequest";
@@ -5,6 +10,7 @@ import type { Capabilities } from "@bindings/Capabilities";
 import type { CategorizePreviewRequest } from "@bindings/CategorizePreviewRequest";
 import type { CategorySummary } from "@bindings/CategorySummary";
 import type { Device } from "@bindings/Device";
+import type { DuplicatesPreviewRequest } from "@bindings/DuplicatesPreviewRequest";
 import type { DeviceRef } from "@bindings/DeviceRef";
 import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
@@ -27,6 +33,8 @@ import type { PickItemsRequest } from "@bindings/PickItemsRequest";
 import type { PingResponse } from "@bindings/PingResponse";
 import type { Plan } from "@bindings/Plan";
 import type { ResolveConflictRequest } from "@bindings/ResolveConflictRequest";
+import type { Rule } from "@bindings/Rule";
+import type { RulePreviewRequest } from "@bindings/RulePreviewRequest";
 import type { ScanRef } from "@bindings/ScanRef";
 import type { ScanRequest } from "@bindings/ScanRequest";
 import type { ScanStarted } from "@bindings/ScanStarted";
@@ -61,8 +69,16 @@ export const api = {
   categorizePreview: (req: CategorizePreviewRequest) => call<Plan>("categorize_preview", req),
   operationApply: (req: ApplyRequest) => call<JobStarted>("operation_apply", req),
   historyList: (req?: HistoryListRequest) => call<Page<OperationSummary>>("history_list", req),
-  operationDetail: (req: IdRequest) => call<OperationDetail>("operation_detail", req),
+  operationDetail: (req: OperationDetailRequest) => call<OperationDetail>("operation_detail", req),
+  planActions: (req: PlanActionsRequest) => call<Page<PlannedAction>>("plan_actions", req),
   operationUndo: (req: IdRequest) => call<JobStarted>("operation_undo", req),
+  duplicatesFind: (req: ScanRef) => call<JobStarted>("duplicates_find", req),
+  duplicatesList: (req: DuplicatesListRequest) => call<DuplicatesPage>("duplicates_list", req),
+  duplicatesPreview: (req: DuplicatesPreviewRequest) => call<Plan>("duplicates_preview", req),
+  rulesList: () => call<Rule[]>("rules_list"),
+  rulesSave: (req: Rule) => call<Rule>("rules_save", req),
+  rulesDelete: (req: IdRequest) => call<null>("rules_delete", req),
+  rulesPreview: (req: RulePreviewRequest) => call<Plan>("rules_preview", req),
   devicesDiscoverStart: () => call<null>("devices_discover_start"),
   devicesDiscoverStop: () => call<null>("devices_discover_stop"),
   devicesList: () => call<Device[]>("devices_list"),

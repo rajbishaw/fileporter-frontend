@@ -61,7 +61,7 @@ export function LiveOverview() {
               )) : <p className="small muted">No transfers yet.</p>}
               <button className="btn sm" onClick={() => go("transfers")}>View transfers</button>
             </div>
-            <div className="card"><div className="muted small">Duplicate groups</div><div className="stat">—</div><span className="small muted">Not available yet</span></div>
+            <div className="card"><div className="muted small">Duplicate groups</div><div className="stat">—</div><button className="btn sm mt-2" onClick={() => go("duplicates")}>Find duplicates</button></div>
             <div className="card"><div className="muted small">Trusted devices</div><div className="stat">{devices.filter((device) => device.state === "trusted").length}</div><button className="btn sm pri mt-2" onClick={() => go("devices")}>Nearby devices</button></div>
           </div>
           <h2 className="sect">Recent activity</h2>

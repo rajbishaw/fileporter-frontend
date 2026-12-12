@@ -3,9 +3,9 @@
 Cross-platform (Windows + macOS) desktop app for smart file organisation and nearby-device file sharing.
 Built with **Tauri 2**, **React**, **TypeScript** and **Tailwind CSS**.
 
-The desktop UI connects to the separate `../fileporter-backend` Tauri application. Overview, scanning,
-categories, history, settings, devices and sharing use the backend. Duplicates and rules are not
-implemented by the backend; these screens are unavailable in the desktop app.
+The desktop UI connects to the separate `../fileporter-backend` Tauri application. Every screen
+except the future Insights tabs uses the backend: overview, scanning, categories, duplicates, folder rules,
+history and undo, settings, devices and sharing (backend contract 0.6.0).
 The browser-only prototype continues to use sample data.
 Sharing and the other live workflows still need end-to-end desktop verification.
 
@@ -13,25 +13,21 @@ Sharing and the other live workflows still need end-to-end desktop verification.
 
 Clone the frontend and backend as sibling directories. The frontend imports generated types from the
 backend's `bindings/` directory, so the backend checkout is required even for the frontend build.
-The integration was developed against backend commit `7ff23a86392324232a6f3089b10ebb1f588cfa87`
-(contract 0.4.0):
+This UI needs backend contract 0.6.0 (`develop` branch or later):
 
 ```bash
-git clone https://github.com/rajbishaw/fileporter-frontend.git FilePorter-Frontend
-git clone https://github.com/yash-681/fileporter-backend.git fileporter-backend
+git clone https://github.com/rajbishaw/fileporter-frontend.git fileporter-frontend
+git clone -b develop https://github.com/yash-681/fileporter-backend.git fileporter-backend
 ```
 
-In `fileporter-backend/src-tauri/tauri.conf.json`, set `build.devUrl` to `http://localhost:1420`
-and `build.frontendDist` to `../../FilePorter-Frontend/dist`. Remove `beforeDevCommand` when using
-`cargo run`. Keep the `main` window and `app.withGlobalTauri` enabled. Set `app.security.csp` to
-`default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'`
-and remove `dangerousDisableAssetCspModification`. These backend configuration changes are not
-included in this frontend repository.
+The backend's `src-tauri/tauri.conf.json` (on `develop`) already points at this repo: `build.devUrl` is
+`http://localhost:1420`, `build.frontendDist` is `../../fileporter-frontend/dist`, and the CSP is the strict one.
+Keep the two checkouts side by side with these folder names.
 
 Run the frontend server in one terminal:
 
 ```bash
-cd FilePorter-Frontend
+cd fileporter-frontend
 npm install
 npm run dev
 ```
