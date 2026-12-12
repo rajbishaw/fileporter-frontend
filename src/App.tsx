@@ -21,6 +21,8 @@ import { LiveSettings } from "./pages/LiveSettings";
 import { LiveDevices } from "./pages/LiveDevices";
 import { LiveSend } from "./pages/LiveSend";
 import { LiveTransfers } from "./pages/LiveTransfers";
+import { LiveDuplicates } from "./pages/LiveDuplicates";
+import { LiveRules } from "./pages/LiveRules";
 import { AppProvider, useApp } from "./state/AppContext";
 import { SharingProvider } from "./state/SharingContext";
 import { useActions } from "./state/useActions";
@@ -31,7 +33,7 @@ function PageContent() {
   const Body = page.Body;
 
   if (isDesktop()) {
-    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "categories" ? LiveCategories : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : state.page === "settings" ? LiveSettings : null;
+    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "categories" ? LiveCategories : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : state.page === "settings" ? LiveSettings : null;
     return (
       <div key={state.page} className="page-transition">
         {LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}

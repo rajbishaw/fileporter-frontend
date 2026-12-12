@@ -14,6 +14,7 @@ import { toAppError } from "../backend/call";
 import { track } from "../backend/events";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
+import { planComplete, usePlanPages } from "./LivePlan";
 
 export function LiveCategories() {
   const { state, go } = useApp();
@@ -26,7 +27,6 @@ export function LiveCategories() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [page, setPage] = useState(0);
   const [kind, setKind] = useState<FileKind | null>(null);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -87,7 +87,6 @@ export function LiveCategories() {
         ...(destination ? { destFolderId: destination } : {}),
         ...(previewKind ? { kinds: [previewKind] } : {}),
       }));
-      setPage(0);
     } catch (e) {
       setError(toAppError(e));
     } finally {
@@ -97,7 +96,8 @@ export function LiveCategories() {
 
   const expires = plan ? Date.parse(plan.expiresAt) : NaN;
   const expired = !Number.isFinite(expires) || now >= expires;
-  const completePreview = !!plan && plan.actions.length === plan.actionCount;
+  const completePreview = !!plan && planComplete(plan);
+  const pages = usePlanPages(plan);
   const apply = async () => {
     if (!scan || !plan || busy || operationId || !completePreview || Date.now() >= expires || !Number.isFinite(expires) ||
         !plan.actionCount || (plan.needsReplaceConfirmation && !confirmed)) return;
@@ -164,9 +164,10 @@ export function LiveCategories() {
         {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void preview(); }}>Preview again</button></div>}
         {!plan.actionCount && <p>Nothing to change.</p>}
         <div className="max-h-[300px] overflow-auto">
-          {plan.actions.slice(page * 50, (page + 1) * 50).map((action) => <div className="py-2" key={action.actionId}><b>{action.name}</b> · {action.action}<div className="path">{displayPath(action.from)}{action.to && ` → ${displayPath(action.to)}`}</div>{action.conflict && <span className="small">Conflict: {action.conflict.policy}{action.conflict.resolvedName && ` → ${action.conflict.resolvedName}`}</span>}</div>)}
+          {pages.shown.map((action) => <div className="py-2" key={action.actionId}><b>{action.name}</b> · {action.action}<div className="path">{displayPath(action.from)}{action.to && ` → ${displayPath(action.to)}`}</div>{action.conflict && <span className="small">Conflict: {action.conflict.policy}{action.conflict.resolvedName && ` → ${action.conflict.resolvedName}`}</span>}</div>)}
         </div>
-        {plan.actions.length > 50 && <div className="row"><button className="btn sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><span className="small">Page {page + 1} of {Math.ceil(plan.actions.length / 50)}</span><button className="btn sm" disabled={(page + 1) * 50 >= plan.actions.length} onClick={() => setPage(page + 1)}>Next</button></div>}
+        {pages.pages > 1 && <div className="row"><button className="btn sm" disabled={pages.page === 0 || pages.loading} onClick={() => { void pages.setPage(pages.page - 1); }}>Previous</button><span className="small">Page {pages.page + 1} of {pages.pages}{pages.loading && " · loading…"}</span><button className="btn sm" disabled={pages.page + 1 >= pages.pages || pages.loading} onClick={() => { void pages.setPage(pages.page + 1); }}>Next</button></div>}
+        {pages.error && <div className="banner err">{pages.error.message} ({pages.error.code})</div>}
         {plan.needsReplaceConfirmation && <label className="row mt-2"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand existing files will move to {state.backend?.capabilities.trashLabel ?? "the system trash"} and cannot be restored by FilePorter undo.</label>}
         <div className="row mt-2"><button className="btn" onClick={() => setPlan(null)}>Cancel</button><button className="btn pri" disabled={busy || expired || !completePreview || !plan.actionCount || (plan.needsReplaceConfirmation && !confirmed)} onClick={() => { void apply(); }}>Apply preview</button></div>
       </div>}

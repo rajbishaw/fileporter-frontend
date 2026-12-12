@@ -9,8 +9,8 @@ async function loadBackend() {
     api.settingsGet(),
   ]);
   console.info("app_ping", ping);
-  if (ping.contractVersion !== "0.4.0") {
-    console.warn(`Backend contract ${ping.contractVersion} differs from expected 0.4.0.`);
+  if (ping.contractVersion !== "0.6.0") {
+    console.warn(`Backend contract ${ping.contractVersion} differs from expected 0.6.0.`);
   }
   return { ping, capabilities, settings };
 }
