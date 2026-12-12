@@ -6,10 +6,12 @@ import type { AppError } from "@bindings/AppError";
 import type { OpCompleted } from "@bindings/OpCompleted";
 import type { OpProgress } from "@bindings/OpProgress";
 import type { Plan } from "@bindings/Plan";
-import type { PlannedAction } from "@bindings/PlannedAction";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { track } from "../backend/events";
+import { loadPlanActions } from "../backend/plans";
+import { FileListView } from "../components/FileListView";
+import { inferFileKind } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 
@@ -34,7 +36,7 @@ export function usePlanFlow(onFinished?: (result: OpCompleted) => void) {
     setPlan(null);
     setConfirmed(false);
     try {
-      setPlan(await last.current());
+      setPlan(await loadPlanActions(await last.current()));
     } catch (e) {
       setError(toAppError(e));
     } finally {
@@ -92,58 +94,26 @@ export function PlanStatus({ flow, runningLabel }: { flow: PlanFlow; runningLabe
   );
 }
 
-/** Previews carry the first 100 actions; this pages through the rest with
- *  plan_actions as the user moves on (50 per page). */
+/** Keep large previews readable without sending an unsupported paging command. */
 export function usePlanPages(plan: Plan | null, pageSize = 50) {
-  const [actions, setActions] = useState<PlannedAction[]>([]);
-  const [cursor, setCursor] = useState<string | undefined>();
   const [page, setPageState] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<AppError | null>(null);
-  // The plan a page load belongs to; a load for an older plan is dropped.
-  const current = useRef<string | null>(null);
-  const inFlight = useRef(false);
   useEffect(() => {
-    current.current = plan?.planId ?? null;
-    setActions(plan?.actions ?? []);
-    setCursor(plan?.nextActionsCursor);
     setPageState(0);
-    setError(null);
-  }, [plan]);
+  }, [plan?.planId]);
   const pages = plan ? Math.max(1, Math.ceil(plan.actionCount / pageSize)) : 1;
-  const setPage = async (next: number) => {
-    if (!plan || next < 0 || next >= pages || inFlight.current) return;
-    const planId = plan.planId;
-    let have = actions;
-    let c = cursor;
-    inFlight.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      while ((next + 1) * pageSize > have.length && c) {
-        const more = await api.planActions({ planId, cursor: c, limit: 200 });
-        if (current.current !== planId) return;
-        have = [...have, ...more.items];
-        c = more.nextCursor;
-      }
-      if (current.current !== planId) return;
-      setActions(have);
-      setCursor(c);
-      setPageState(next);
-    } catch (e) {
-      if (current.current === planId) setError(toAppError(e));
-    } finally {
-      inFlight.current = false;
-      setLoading(false);
-    }
+  const setPage = (next: number) => {
+    if (plan && next >= 0 && next < pages) setPageState(next);
   };
-  return { shown: actions.slice(page * pageSize, (page + 1) * pageSize), page, pages, setPage, loading, error };
+  return {
+    shown: plan?.actions.slice(page * pageSize, (page + 1) * pageSize) ?? [],
+    page,
+    pages,
+    setPage,
+  };
 }
 
-/** A plan is complete when every action is either here or reachable by
- *  paging (the backend no longer sends huge plans in one response). */
-export const planComplete = (plan: Plan) =>
-  plan.actions.length === plan.actionCount || (!!plan.nextActionsCursor && plan.actions.length < plan.actionCount);
+/** Applying is disabled unless the returned plan contains every action. */
+export const planComplete = (plan: Plan) => plan.actions.length === plan.actionCount;
 
 function verb(plan: Plan, trashLabel: string) {
   const n = plan.actionCount;
@@ -161,7 +131,14 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
   const { state } = useApp();
   const [now, setNow] = useState(Date.now());
   const plan = flow.plan;
+  const heading = useRef<HTMLHeadingElement>(null);
   const pages = usePlanPages(plan);
+  useEffect(() => {
+    if (plan?.kind === "duplicates") {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "start" });
+    }
+  }, [plan?.planId, plan?.kind]);
   useEffect(() => {
     if (!plan) return;
     setNow(Date.now());
@@ -176,34 +153,38 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
   const complete = planComplete(plan);
   const w = verb(plan, trashLabel);
   const show = (path: string) => {
+    if (plan.kind === "duplicates") return path;
     if (state.pathMode === "full") return path;
     const parts = path.split(/[\\/]/).filter(Boolean).slice(-2);
     return state.pathMode === "friendly" ? parts.join(" › ") : `…/${parts.join("/")}`;
   };
+  const controls = <div className="row mt-2">
+    <button className="btn" onClick={() => flow.setPlan(null)}>Cancel</button>
+    <button className="btn pri" disabled={flow.busy || expired || !complete || !plan.actionCount || (plan.needsReplaceConfirmation && !flow.confirmed)} onClick={() => { void flow.apply(); }}>{plan.kind === "duplicates" ? `Confirm: ${w.button}` : w.button}</button>
+  </div>;
 
   return (
     <div className="card mt-3">
-      <h3>Preview: {plan.title}</h3>
+      <h3 ref={heading} tabIndex={plan.kind === "duplicates" ? -1 : undefined}>Preview: {plan.title}</h3>
       <p>{plan.actionCount} {plan.actionCount === 1 ? "file" : "files"} ({fmt(plan.totalBytes)}) {w.what}{plan.conflictCount ? ` · ${plan.conflictCount} name conflicts` : ""}. Nothing has changed yet.</p>
       {!complete && <div className="banner err">The backend returned an incomplete preview. Applying is disabled.</div>}
       {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button></div>}
       {!plan.actionCount && <p>No files match. Nothing would change.</p>}
-      <div className="max-h-[300px] overflow-auto">
-        {pages.shown.map((a) => (
-          <div className="py-2" key={a.actionId}>
-            <b>{a.name}</b> · {a.action}
-            <div className="path">{show(a.from)}{a.action === "trash" ? ` → ${trashLabel}` : a.to && ` → ${show(a.to)}`}</div>
-            {a.conflict && <span className="small">Conflict: {a.conflict.policy}{a.conflict.resolvedName && ` → ${a.conflict.resolvedName}`}</span>}
-          </div>
-        ))}
+      {plan.kind === "duplicates" && <><p className="small">Review the files below, then confirm to make the changes.</p>{controls}</>}
+      <div className="max-h-[400px] overflow-auto">
+        <FileListView revision={plan.planId} items={pages.shown.map((a) => {
+          const kind = inferFileKind(a.name);
+          return {
+            file: { id: a.actionId, name: a.name, kind, size: a.sizeBytes,
+              path: `${show(a.from)}${a.action === "trash" ? ` → ${trashLabel}` : a.to ? ` → ${show(a.to)}` : ""}`,
+              thumbnailId: ["image", "video", "document"].includes(kind) ? a.fileId : undefined },
+            description: <>{a.action}{a.conflict && <> · Conflict: {a.conflict.policy}{a.conflict.resolvedName && ` → ${a.conflict.resolvedName}`}</>}</>,
+          };
+        })} />
       </div>
-      {pages.pages > 1 && <div className="row"><button className="btn sm" disabled={pages.page === 0 || pages.loading} onClick={() => { void pages.setPage(pages.page - 1); }}>Previous</button><span className="small">Page {pages.page + 1} of {pages.pages}{pages.loading && " · loading…"}</span><button className="btn sm" disabled={pages.page + 1 >= pages.pages || pages.loading} onClick={() => { void pages.setPage(pages.page + 1); }}>Next</button></div>}
-      {pages.error && <div className="banner err">{pages.error.message} ({pages.error.code})</div>}
+      {pages.pages > 1 && <div className="row"><button className="btn sm" disabled={pages.page === 0} onClick={() => { void pages.setPage(pages.page - 1); }}>Previous</button><span className="small">Page {pages.page + 1} of {pages.pages}</span><button className="btn sm" disabled={pages.page + 1 >= pages.pages} onClick={() => { void pages.setPage(pages.page + 1); }}>Next</button></div>}
       {plan.needsReplaceConfirmation && <label className="row mt-2"><input type="checkbox" checked={flow.confirmed} onChange={(e) => flow.setConfirmed(e.target.checked)} /> I understand existing files will move to {trashLabel} and be replaced.</label>}
-      <div className="row mt-2">
-        <button className="btn" onClick={() => flow.setPlan(null)}>Cancel</button>
-        <button className="btn pri" disabled={flow.busy || expired || !complete || !plan.actionCount || (plan.needsReplaceConfirmation && !flow.confirmed)} onClick={() => { void flow.apply(); }}>{w.button}</button>
-      </div>
+      {plan.kind !== "duplicates" && controls}
     </div>
   );
 }

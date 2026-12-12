@@ -49,6 +49,37 @@ Seven dark themes (Graphite Dark default, Midnight Blue, Aurora Purple, Emerald 
 CSS variable overrides in `src/index.css` (`:root[data-theme="…"]`). The choice is stored in `localStorage`
 (persisted by the Tauri webview across restarts) and applied by `public/theme-init.js` before first paint.
 
+## Settings
+
+Edit preferences and theme together, then use **Save Changes** to apply and persist them or **Discard Changes**
+to restore the last saved values. Themes preview only in Settings until saved. When leaving Settings with
+unsaved changes, choose whether to save, discard or stay; failed saves keep the draft and prevent navigation.
+Unsaved drafts are not persisted across restarts.
+Desktop preferences are saved through the backend; theme preferences use local storage. Browser prototype
+preferences are stored locally and do not control real file operations or network discovery. Folder access
+grant and removal actions are separate and take effect immediately.
+
+## Categories
+
+Categories uses scanned metadata and the backend's `files_reveal` command to show files in Finder or File Explorer.
+In the connected desktop app, the global bulb opens FilePotter Suggestions using the latest scan. It offers
+organization moves, review-only large files (500 MB or more), and files with conservative temporary-file
+extensions. Dismissals are saved locally and apply to the same file version; scan completion and FilePorter
+operations refresh suggestions. External file changes require a new scan. Duplicate suggestions, cleanup
+operations and archiving are not offered in the assistant. The Duplicates page supports finding and reviewing
+copies, and Folder Rules supports creating and previewing rules.
+Use the category filters and checkboxes to review suggestions; expand **Review** for more details or to
+dismiss a suggestion. Select All includes review-only suggestions, which must be deselected before applying
+selected moves. Moves require explicit confirmation and a rebuilt sibling backend with `operation_apply_selected`.
+The browser-only prototype retains its simulated Categories preview.
+The Small, Medium and Large file views share a preference saved on the device. The same view sizes are available in scan results, duplicate groups, suggestions,
+operation previews and transfer file lists. Where the backend provides a scanned file ID, supported files use
+real thumbnails; transfer selections and historical items without such IDs use file-type artwork.
+The sibling backend must be rebuilt with `files_thumbnail` for previews. Locally available PNG, JPEG, GIF and WebP images within the backend's size
+limits receive thumbnails; on macOS, Quick Look also provides previews for supported videos, PDFs, Office documents,
+HEIC and TIFF files. Windows currently provides image thumbnails only. Unsupported files, cloud placeholders,
+symbolic links and browser sample files use file-type icons instead. The backend does not provide a date-added field.
+
 ## Sidebar
 
 Collapse with the toggle at the bottom of the sidebar, or drag its right edge to resize (200–360 px; drag past the

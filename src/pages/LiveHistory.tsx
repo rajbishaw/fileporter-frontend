@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { OpCompleted } from "@bindings/OpCompleted";
 import type { OpProgress } from "@bindings/OpProgress";
@@ -7,10 +7,13 @@ import type { OperationSummary } from "@bindings/OperationSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { track } from "../backend/events";
+import { collectPages } from "../backend/paging";
+import { FileListView } from "../components/FileListView";
+import { inferFileKind } from "../lib/categoryFiles";
 import { useApp } from "../state/AppContext";
 
 export function LiveHistory() {
-  const { state } = useApp();
+  const { state, consumeShortcut, toast } = useApp();
   const [entries, setEntries] = useState<OperationSummary[]>([]);
   const [detail, setDetail] = useState<OperationDetail | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -23,6 +26,7 @@ export function LiveHistory() {
   const [operationId, setOperationId] = useState<string | null>(null);
   const [progress, setProgress] = useState<OpProgress | null>(null);
   const [result, setResult] = useState<OpCompleted | null>(null);
+  const handledShortcut = useRef(0);
   const cursor = cursors[cursors.length - 1];
 
   useEffect(() => {
@@ -39,30 +43,29 @@ export function LiveHistory() {
     return () => { active = false; };
   }, [cursor, refresh]);
 
-  const [detailLoading, setDetailLoading] = useState(false);
+  useEffect(() => {
+    const request = state.shortcutRequest;
+    if (!request || request.action !== "undoLatest" || state.page !== "history" || request.id <= handledShortcut.current) return;
+    handledShortcut.current = request.id;
+    consumeShortcut(request.id);
+    let active = true;
+    api.historyList({ limit: 50 }).then((page) => {
+      if (!active) return;
+      const latest = page.items.find((entry) => entry.undoable);
+      if (latest) setConfirm(latest);
+      else toast("There is no recent operation that can be undone.");
+    }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
+    return () => { active = false; };
+  }, [state.shortcutRequest, state.page, consumeShortcut, toast]);
+
   const openDetail = async (id: string) => {
     setError(null);
     try {
-      setDetail(await api.operationDetail({ id, limit: 100 }));
+      const first = await api.operationDetail({ id, limit: 500 });
+      const items = await collectPages(first, (cursor) => api.operationDetail({ id, cursor, limit: 500 }));
+      setDetail({ ...first, items });
     } catch (e) {
       setError(toAppError(e));
-    }
-  };
-  // Big operations come in pages of 100 files; append the next page.
-  const moreDetail = async () => {
-    if (!detail?.nextCursor || detailLoading) return;
-    const id = detail.summary.operationId;
-    setDetailLoading(true);
-    try {
-      const next = await api.operationDetail({ id, cursor: detail.nextCursor, limit: 100 });
-      // Ignore if the panel was closed or another operation opened meanwhile.
-      setDetail((d) => d?.summary.operationId === id && d.nextCursor === detail.nextCursor
-        ? { ...d, items: [...d.items, ...next.items], nextCursor: next.nextCursor }
-        : d);
-    } catch (e) {
-      setError(toAppError(e));
-    } finally {
-      setDetailLoading(false);
     }
   };
 
@@ -109,7 +112,7 @@ export function LiveHistory() {
       {operationId && <div className="card mb-3"><span className="spin"></span> Undoing… {progress && `${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""}`} <button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>}
       {confirm && <div className="card mb-3"><b>Undo “{confirm.title}”?</b><p className="small muted">Files will be restored only if undo is still safe.</p><div className="row"><button className="btn" onClick={() => setConfirm(null)}>Cancel</button><button className="btn pri" disabled={starting} onClick={() => { void undo(confirm); }}>Confirm undo</button></div></div>}
       {loading ? <p>Loading history…</p> : !error && !entries.length ? <div className="empty">No operations yet.</div> : (
-        <div className="card p-0">
+        <div className="card table-card p-0">
           <table>
             <thead><tr><th>Operation</th><th>Status</th><th>When</th><th></th></tr></thead>
             <tbody>{entries.map((entry) => (
@@ -128,7 +131,13 @@ export function LiveHistory() {
         </div>
       )}
       <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>
-      {detail && <div className="card mt-2"><div className="row"><b className="flex-1">{detail.summary.title}</b><button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>{detail.items.length ? detail.items.map((item, index) => <div className="py-2" key={`${item.name}-${index}`}><b>{item.name}</b> · {item.action} · {item.outcome}<div className="path">{displayPath(item.from)}{item.to && ` → ${displayPath(item.to)}`}</div>{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</div>) : <p className="small muted">No file details.</p>}{detail.nextCursor && <div className="row mt-2"><span className="small muted">Showing the first {detail.items.length}</span><button className="btn sm" disabled={detailLoading} onClick={() => { void moreDetail(); }}>{detailLoading ? "Loading…" : "Show more"}</button></div>}</div>}
+      {detail && <div className="card mt-2"><div className="row"><b className="flex-1">{detail.summary.title}</b><button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>{detail.items.length
+        ? <FileListView revision={detail.summary.operationId} items={detail.items.map((item, index) => ({
+          file: { id: String(index), name: item.name, kind: inferFileKind(item.name), size: 0,
+            path: `${displayPath(item.from)}${item.to ? ` → ${displayPath(item.to)}` : ""}` },
+          sizeUnavailable: true,
+          description: <>{item.action} · {item.outcome}{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</>,
+        }))} /> : <p className="small muted">No file details.</p>}</div>}
     </>
   );
 }

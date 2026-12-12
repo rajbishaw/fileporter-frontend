@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { FutureChip, StateSwitch } from "../components/ui";
+import { FileListView } from "../components/FileListView";
 import { SHOW_FUTURE } from "../config";
-import { ICON, SEND_POOL } from "../data/mock";
+import { SEND_POOL } from "../data/mock";
 import { cx } from "../lib/cx";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
 import { fmt, sum } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import { useActions } from "../state/useActions";
@@ -107,24 +109,11 @@ function Send() {
           <button className="btn sm">Choose folder…</button>
         </div>
         <p className="small muted">Or drag files here. For the demo, tick items below:</p>
-        {SEND_POOL.map((p) => {
-          const on = s.items.some((i) => i.n === p.n);
-          return (
-            <label key={p.n} className={cx("optc items-center", on && "sel")}>
-              <input type="checkbox" checked={on} onChange={() => toggleItem(p)} /> {ICON[p.t]}{" "}
-              <span className="flex-1">
-                {p.n}
-                {p.c && (
-                  <>
-                    {" "}
-                    <span className="muted small">({p.c} files)</span>
-                  </>
-                )}
-              </span>
-              <span className="muted small">{fmt(p.size)}</span>
-            </label>
-          );
-        })}
+        <FileListView revision="prototype-send" items={SEND_POOL.map((p) => ({
+          file: { id: p.n, name: p.n, kind: p.t === "folder" ? "other" : PROTOTYPE_FILE_KINDS[p.t], size: p.size, path: "" },
+          folder: p.t === "folder", selected: s.items.some((i) => i.n === p.n), onSelect: () => toggleItem(p),
+          description: p.c ? `${p.c} files` : undefined,
+        }))} />
         <div className="row mt-2.5">
           <span className="muted small">
             {s.items.length} selected · {fmt(total)}
@@ -209,10 +198,10 @@ function Send() {
             Cancel request
           </button>
           <button className="btn" onClick={() => setPreviewState("send", "declined")}>
-            Simulate: declined
+            {state.mode === "development" ? "Simulate: declined" : "Decline"}
           </button>
           <button className="btn pri" onClick={startTransfer}>
-            Simulate: accepted
+            {state.mode === "development" ? "Simulate: accepted" : "Accept"}
           </button>
         </div>
       </div>
@@ -236,23 +225,14 @@ function Send() {
         <div className="bar my-3.5" role="progressbar" aria-valuenow={Math.round(s.pct)}>
           <i style={{ width: `${sending ? s.pct : 100}%` }}></i>
         </div>
-        {s.items.map((it, i) => {
+        <FileListView revision="prototype-send" items={s.items.map((it, i) => {
           const p = sending ? Math.max(0, Math.min(100, s.pct * s.items.length - i * 100)) : 100;
-          return (
-            <div key={it.n} className="row small py-1">
-              {ICON[it.t]} <span className="flex-1">{it.n}</span>
-              {!sending ? (
-                <span className="chip info">checking checksum…</span>
-              ) : p >= 100 ? (
-                <span className="chip ok">sent</span>
-              ) : p > 0 ? (
-                Math.round(p) + "%"
-              ) : (
-                <span className="muted">queued</span>
-              )}
-            </div>
-          );
-        })}
+          return {
+            file: { id: it.n, name: it.n, kind: it.t === "folder" ? "other" : PROTOTYPE_FILE_KINDS[it.t], size: it.size, path: "" },
+            folder: it.t === "folder",
+            description: !sending ? "checking checksum…" : p >= 100 ? "sent" : p > 0 ? `${Math.round(p)}%` : "queued",
+          };
+        })} />
         <div className="row mt-2.5">
           <span className="flex-1"></span>
           {sending && (

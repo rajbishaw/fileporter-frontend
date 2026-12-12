@@ -171,7 +171,7 @@ export function LiveRules() {
             {scan ? <span className="small muted">Preview runs on your last scan of <b>{scan.folderName}</b>.</span> : <span className="small muted">Scan a folder to preview a rule. <button className="btn sm" onClick={() => go("scan")}>Scan</button></span>}
             <select aria-label="Conflict handling" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
           </div>
-          <div className="card p-0"><table>
+          <div className="card table-card p-0"><table>
             <thead><tr><th className="w-[60px]">On</th><th>Rule</th><th>When</th><th>Then</th><th className="w-[250px]"></th></tr></thead>
             <tbody>{rules.map((r) => (
               <tr key={r.id}>

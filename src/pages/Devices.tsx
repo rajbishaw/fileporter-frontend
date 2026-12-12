@@ -88,10 +88,10 @@ function Devices() {
         <span className="small muted">Searching continuously on this network</span>
         <span className="flex-1"></span>
         <button className="btn sm" onClick={() => openModal({ type: "incomingPair" })}>
-          Simulate incoming pairing request
+          {state.mode === "development" ? "Simulate incoming pairing request" : "Incoming pairing request"}
         </button>
       </div>
-      <div className="grid grid-cols-[1.1fr_1fr]">
+      <div className="grid responsive-split">
         <div className="grid content-start gap-2">
           {state.devices.map((x) => (
             <div

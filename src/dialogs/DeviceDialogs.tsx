@@ -28,10 +28,10 @@ export function PairDialog({ id, code }: { id: string; code: string }) {
           Cancel
         </button>
         <button className="btn" title="demo" onClick={() => pairEnd(id, "failed")}>
-          Simulate: they decline
+          {state.mode === "development" ? "Simulate: they decline" : "Decline"}
         </button>
         <button className="btn pri" data-focus onClick={() => pairEnd(id, "trusted")}>
-          Simulate: they approve
+          {state.mode === "development" ? "Simulate: they approve" : "Approve"}
         </button>
       </div>
     </>

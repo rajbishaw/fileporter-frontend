@@ -1,15 +1,18 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { produce, type Draft } from "immer";
 import type { Capabilities } from "@bindings/Capabilities";
 import type { PingResponse } from "@bindings/PingResponse";
 import type { AppError } from "@bindings/AppError";
 import type { ScanProgress } from "@bindings/ScanProgress";
 import type { ScanSummary } from "@bindings/ScanSummary";
+import type { FileKind } from "@bindings/FileKind";
 import { isDesktop } from "../backend/call";
 import { INITIAL_DEVICES, INITIAL_HISTORY, INITIAL_RULES, INITIAL_TRANSFERS } from "../data/mock";
 import { loadTheme, type ThemeId } from "../data/themes";
 import { formatPath } from "../lib/format";
+import { loadPreviewSettings } from "../lib/settingsPrefs";
 import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
+import { loadViewMode, type ViewMode } from "../lib/viewMode";
 import type {
   Device,
   FileItem,
@@ -26,10 +29,21 @@ import type {
 } from "../types";
 
 export type SortKey = "name" | "t" | "size" | "mod";
+export type AppShortcut = "pickFolder" | "searchFiles" | "undoLatest";
+
+export interface SettingsGuard {
+  dirty: boolean;
+  busy: boolean;
+  save: () => Promise<boolean>;
+  discard: () => void;
+}
+
+type NavigationIntent = { page: PageKey; shortcut?: AppShortcut };
 
 export interface AppState {
   backend: { ping: PingResponse; capabilities: Capabilities } | null;
   backendError: string | null;
+  shortcutRequest: { id: number; action: AppShortcut } | null;
   liveScan: {
     summary: ScanSummary | null;
     operationId: string | null;
@@ -39,11 +53,13 @@ export interface AppState {
     skipped: number;
   };
   plat: Platform;
+  platformManuallySelected: boolean;
   page: PageKey;
   /** Bumped on every navigation so the content pane can reset scroll and focus. */
   navTick: number;
   pathMode: PathMode;
   theme: ThemeId;
+  mode: ViewMode;
   sidebar: SidebarPrefs;
   showSpec: boolean;
   scan: { state: ScanState; folder: string | null; pct: number };
@@ -62,6 +78,7 @@ export interface AppState {
   transfers: Transfer[];
   incoming: Incoming | null;
   selCat: FileType | null;
+  liveCategory: FileKind | null;
   expandedHistory: string | null;
   removedDuplicates: FileItem[] | null;
   docQuery: string;
@@ -70,15 +87,28 @@ export interface AppState {
 
 export const initialSend = (): SendState => ({ step: 1, items: [], device: null, pct: 0 });
 
+function initialPathMode(): PathMode {
+  if (isDesktop()) return "friendly";
+  try {
+    return loadPreviewSettings().pathMode;
+  } catch (error) {
+    console.error("Could not load preview settings.", error);
+    return "friendly";
+  }
+}
+
 const initialState: AppState = {
   backend: null,
   backendError: null,
+  shortcutRequest: null,
   liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0 },
   plat: "mac",
+  platformManuallySelected: false,
   page: "overview",
   navTick: 0,
-  pathMode: "friendly",
+  pathMode: initialPathMode(),
   theme: loadTheme(),
+  mode: loadViewMode(),
   sidebar: loadSidebar(),
   showSpec: true,
   scan: { state: "idle", folder: null, pct: 0 },
@@ -96,6 +126,7 @@ const initialState: AppState = {
   transfers: isDesktop() ? [] : INITIAL_TRANSFERS,
   incoming: null,
   selCat: null,
+  liveCategory: null,
   expandedHistory: null,
   removedDuplicates: null,
   docQuery: "revenue",
@@ -105,7 +136,6 @@ const initialState: AppState = {
 export type ModalSpec =
   | { type: "pickFolder" }
   | { type: "permission"; folder: string }
-  | { type: "categoryPreview" }
   | { type: "operation" }
   | { type: "confirmReplace"; onConfirm: () => void }
   | { type: "undo"; id: string }
@@ -143,6 +173,14 @@ interface AppContextValue {
   dismissToast: (id: number) => void;
   live: string;
   announce: (text: string) => void;
+  requestShortcut: (action: AppShortcut) => void;
+  consumeShortcut: (id: number) => void;
+  setSettingsGuard: (guard: SettingsGuard | null) => void;
+  pendingNavigation: boolean;
+  leaveBusy: boolean;
+  settingsBusy: boolean;
+  leaveError: string;
+  resolveSettingsNavigation: (choice: "save" | "discard" | "cancel") => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -151,6 +189,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(initialState);
   const [modalState, setModalState] = useState<{ spec: ModalSpec; key: number } | null>(null);
   const modalKey = useRef(0);
+  const shortcutId = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const settingsGuard = useRef<SettingsGuard | null>(null);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const settingsBusyRef = useRef(false);
+  const [pendingNavigation, setPendingNavigation] = useState<NavigationIntent | null>(null);
+  const pendingNavigationRef = useRef<NavigationIntent | null>(null);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const leaveBusyRef = useRef(false);
+  const [leaveError, setLeaveError] = useState("");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [live, setLive] = useState("");
   const toastId = useRef(0);
@@ -159,23 +208,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => produce(prev, recipe));
   }, []);
 
-  const go = useCallback(
-    (page: PageKey) =>
-      update((s) => {
-        s.page = page;
-        s.navTick++;
-      }),
-    [update],
-  );
+  const commitNavigation = useCallback((intent: NavigationIntent) => {
+    const shortcut = intent.shortcut;
+    const id = shortcut ? ++shortcutId.current : undefined;
+    update((s) => {
+      s.page = intent.page;
+      s.navTick++;
+      if (shortcut && id !== undefined) {
+        delete s.states[intent.page];
+        s.shortcutRequest = { id, action: shortcut };
+      }
+    });
+  }, [update]);
 
-  const setPreviewState = useCallback(
-    (page: PageKey, key: string) =>
-      update((s) => {
-        if (key === "live") delete s.states[page];
-        else s.states[page] = key;
-      }),
-    [update],
-  );
+  const requestNavigation = useCallback((intent: NavigationIntent) => {
+    if (leaveBusyRef.current || pendingNavigationRef.current) return;
+    if (stateRef.current.page === "settings" && intent.page !== "settings" && settingsGuard.current?.dirty) {
+      setLeaveError("");
+      pendingNavigationRef.current = intent;
+      setPendingNavigation(intent);
+    } else {
+      commitNavigation(intent);
+    }
+  }, [commitNavigation]);
+
+  const go = useCallback((page: PageKey) => requestNavigation({ page }), [requestNavigation]);
+  const requestShortcut = useCallback((action: AppShortcut) => {
+    requestNavigation({ page: action === "undoLatest" ? "history" : "scan", shortcut: action });
+  }, [requestNavigation]);
+
+  const setSettingsGuard = useCallback((guard: SettingsGuard | null) => {
+    settingsGuard.current = guard;
+    const busy = guard?.busy ?? false;
+    if (busy !== settingsBusyRef.current) {
+      settingsBusyRef.current = busy;
+      setSettingsBusy(busy);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!settingsGuard.current?.dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
@@ -187,6 +266,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTimeout(() => dismissToast(id), ms);
     },
     [dismissToast],
+  );
+
+  const resolveSettingsNavigation = useCallback(async (choice: "save" | "discard" | "cancel") => {
+    if (!pendingNavigation || leaveBusyRef.current) return;
+    if (choice === "cancel") {
+      pendingNavigationRef.current = null;
+      setPendingNavigation(null);
+      setLeaveError("");
+      return;
+    }
+    const guard = settingsGuard.current;
+    if (guard?.busy) return;
+    if (choice === "discard") {
+      guard?.discard();
+    } else if (guard?.dirty) {
+      leaveBusyRef.current = true;
+      setLeaveBusy(true);
+      setLeaveError("");
+      try {
+        if (!await guard.save()) {
+          setLeaveError("Could not save your changes. Cancel to review the error in Settings and try again.");
+          return;
+        }
+      } catch (error) {
+        console.error("Could not save settings before navigating.", error);
+        setLeaveError("Could not save your changes. Cancel to review Settings and try again.");
+        return;
+      } finally {
+        leaveBusyRef.current = false;
+        setLeaveBusy(false);
+      }
+    }
+    pendingNavigationRef.current = null;
+    setPendingNavigation(null);
+    commitNavigation(pendingNavigation);
+    if (choice === "save") toast("Settings saved.");
+  }, [pendingNavigation, commitNavigation, toast]);
+
+  const consumeShortcut = useCallback((id: number) => {
+    update((s) => {
+      if (s.shortcutRequest?.id === id) s.shortcutRequest = null;
+    });
+  }, [update]);
+
+  const setPreviewState = useCallback(
+    (page: PageKey, key: string) =>
+      update((s) => {
+        if (key === "live") delete s.states[page];
+        else s.states[page] = key;
+      }),
+    [update],
   );
 
   const openModal = useCallback((spec: ModalSpec) => setModalState({ spec, key: ++modalKey.current }), []);
@@ -213,8 +343,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissToast,
       live,
       announce: setLive,
+      requestShortcut,
+      consumeShortcut,
+      setSettingsGuard,
+      pendingNavigation: pendingNavigation !== null,
+      leaveBusy,
+      settingsBusy,
+      leaveError,
+      resolveSettingsNavigation,
     }),
-    [state, update, go, setPreviewState, pathOf, modalState, openModal, closeModal, toasts, toast, dismissToast, live],
+    [state, update, go, setPreviewState, pathOf, modalState, openModal, closeModal, toasts, toast, dismissToast, live, requestShortcut, consumeShortcut, setSettingsGuard, pendingNavigation, leaveBusy, settingsBusy, leaveError, resolveSettingsNavigation],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

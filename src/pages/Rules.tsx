@@ -38,7 +38,7 @@ function Rules() {
           </>
         )}
       </div>
-      <div className="card p-0">
+      <div className="card table-card p-0">
         <table>
           <thead>
             <tr>

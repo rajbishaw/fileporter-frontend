@@ -6,12 +6,14 @@ import { PageHeader, SpecPanel } from "./components/PageChrome";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
 import { TopBar } from "./components/TopBar";
+import { UnsavedSettingsDialog } from "./components/UnsavedSettingsDialog";
 import { SharingOverlays } from "./components/SharingOverlays";
 import { FutureChip } from "./components/ui";
 import { WindowChrome } from "./components/WindowChrome";
 import { SAMPLE_DUPLICATES, SAMPLE_RULES, SHOW_FUTURE } from "./config";
 import { applyTheme } from "./data/themes";
 import { saveSidebar } from "./lib/sidebarPrefs";
+import { saveViewMode } from "./lib/viewMode";
 import { PAGES } from "./pages";
 import { LiveOverview } from "./pages/LiveOverview";
 import { LiveHistory } from "./pages/LiveHistory";
@@ -25,15 +27,36 @@ import { LiveDuplicates } from "./pages/LiveDuplicates";
 import { LiveRules } from "./pages/LiveRules";
 import { AppProvider, useApp } from "./state/AppContext";
 import { SharingProvider } from "./state/SharingContext";
-import { useActions } from "./state/useActions";
 
 function PageContent() {
+  const { state } = useApp();
+  const settingsOpened = useRef(false);
+  if (state.page === "settings") settingsOpened.current = true;
+  return (
+    <>
+      {state.page !== "settings" && !(isDesktop() && state.page === "categories") && <ActivePageContent />}
+      {isDesktop() && <div hidden={state.page !== "categories"}><LiveCategories /></div>}
+      {settingsOpened.current && (
+        <div className="page-transition" hidden={state.page !== "settings"}>
+          {isDesktop() ? <LiveSettings /> : <SettingsBody />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function SettingsBody() {
+  const Body = PAGES.settings.Body;
+  return <Body />;
+}
+
+function ActivePageContent() {
   const { state, go } = useApp();
   const page = PAGES[state.page];
   const Body = page.Body;
 
   if (isDesktop()) {
-    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "categories" ? LiveCategories : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : state.page === "settings" ? LiveSettings : null;
+    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : null;
     return (
       <div key={state.page} className="page-transition">
         {LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}
@@ -79,8 +102,7 @@ function PageContent() {
 }
 
 function Shell() {
-  const { state, update, modal, closeModal, live, go } = useApp();
-  const { pickFolder } = useActions();
+  const { state, update, modal, closeModal, live, requestShortcut } = useApp();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,8 +114,10 @@ function Shell() {
         update((s) => {
           s.backend = { ping, capabilities };
           s.pathMode = settings.pathDisplayMode;
-          if (ping.os === "macos") s.plat = "mac";
-          else if (ping.os === "windows") s.plat = "win";
+          if (!s.platformManuallySelected) {
+            if (ping.os === "macos") s.plat = "mac";
+            else if (ping.os === "windows") s.plat = "win";
+          }
         });
       },
       (error: unknown) => {
@@ -109,6 +133,7 @@ function Shell() {
   }, [state.showSpec]);
 
   useEffect(() => applyTheme(state.theme), [state.theme]);
+  useEffect(() => saveViewMode(state.mode), [state.mode]);
   useEffect(() => saveSidebar(state.sidebar), [state.sidebar]);
 
   useEffect(() => {
@@ -121,33 +146,55 @@ function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && modal) closeModal();
-      if (!isDesktop() && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const isSearch = target?.matches('input[type="search"]') ?? false;
+      if (key === "f" && isSearch) {
         e.preventDefault();
-        go("scan");
-        pickFolder();
+        target?.focus();
+        return;
+      }
+      if (target?.isContentEditable || target?.matches("input, textarea, select")) return;
+      if (key === "o") {
+        e.preventDefault();
+        requestShortcut("pickFolder");
+      } else if (key === "f") {
+        e.preventDefault();
+        requestShortcut("searchFiles");
+      } else if (key === "z") {
+        e.preventDefault();
+        requestShortcut("undoLatest");
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  });
+  }, [modal, closeModal, requestShortcut]);
 
   return (
-    <>
+    <div className={`app-shell ${state.mode}-mode`}>
       <TopBar />
       <div className="stage">
         <div className="window">
-          <WindowChrome />
+          <div
+            className="chrome-slot"
+            aria-hidden={state.mode !== "development"}
+            inert={state.mode !== "development"}
+          >
+            {state.mode === "development" && <WindowChrome />}
+          </div>
           <div className="body">
             <Sidebar />
             <main>
               <PageHeader />
-              <div className="content" id="content" tabIndex={-1} ref={contentRef}>
+              <div className={`content${state.page === "categories" ? " categories-content" : ""}`} id="content" tabIndex={-1} ref={contentRef}>
                 <PageContent />
               </div>
             </main>
-            {!isDesktop() && <SpecPanel />}
+            {!isDesktop() && state.mode === "development" && <SpecPanel />}
           </div>
           <ModalHost />
+          <UnsavedSettingsDialog />
           {isDesktop() && <SharingOverlays />}
           <Toasts />
           <div className="sr" aria-live="polite">
@@ -155,7 +202,7 @@ function Shell() {
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

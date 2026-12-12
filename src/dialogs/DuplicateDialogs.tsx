@@ -1,4 +1,6 @@
 import { binName, fmt, sum } from "../lib/format";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
+import { FileListView } from "../components/FileListView";
 import { useApp } from "../state/AppContext";
 import { selectedDuplicates, useActions } from "../state/useActions";
 
@@ -51,12 +53,9 @@ export function DuplicatesConfirmDialog({ mode }: { mode: "trash" | "folder" }) 
             you can check them before deleting.
           </>
         )}
-        <ul className="small">
-          {sel.slice(0, 6).map((x) => (
-            <li key={x.id}>{x.name}</li>
-          ))}
-          {sel.length > 6 && <li>…and {sel.length - 6} more</li>}
-        </ul>
+        <FileListView revision="prototype-duplicates-confirm" items={sel.map((x) => ({
+          file: { id: String(x.id), name: x.name, kind: PROTOTYPE_FILE_KINDS[x.t], size: x.size, path: pathOf(x.dir, ""), modifiedAt: x.mod },
+        }))} />
         Space freed: <b>{fmt(sum(sel))}</b>
       </div>
       <div className="mf">

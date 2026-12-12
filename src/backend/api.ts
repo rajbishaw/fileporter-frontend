@@ -1,16 +1,14 @@
-import type { PlannedAction } from "@bindings/PlannedAction";
-import type { DuplicatesListRequest } from "@bindings/DuplicatesListRequest";
-import type { DuplicatesPage } from "@bindings/DuplicatesPage";
-import type { OperationDetailRequest } from "@bindings/OperationDetailRequest";
-import type { PlanActionsRequest } from "@bindings/PlanActionsRequest";
 import type { AcceptTransferRequest } from "@bindings/AcceptTransferRequest";
 import type { ApplyRequest } from "@bindings/ApplyRequest";
+import type { ApplySelectedRequest } from "@bindings/ApplySelectedRequest";
 import type { CancelRequest } from "@bindings/CancelRequest";
 import type { Capabilities } from "@bindings/Capabilities";
 import type { CategorizePreviewRequest } from "@bindings/CategorizePreviewRequest";
 import type { CategorySummary } from "@bindings/CategorySummary";
 import type { Device } from "@bindings/Device";
 import type { DuplicatesPreviewRequest } from "@bindings/DuplicatesPreviewRequest";
+import type { DuplicatesListRequest } from "@bindings/DuplicatesListRequest";
+import type { DuplicatesPage } from "@bindings/DuplicatesPage";
 import type { DeviceRef } from "@bindings/DeviceRef";
 import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
@@ -23,6 +21,7 @@ import type { IdRequest } from "@bindings/IdRequest";
 import type { JobStarted } from "@bindings/JobStarted";
 import type { ManualDeviceRequest } from "@bindings/ManualDeviceRequest";
 import type { OperationDetail } from "@bindings/OperationDetail";
+import type { OperationDetailRequest } from "@bindings/OperationDetailRequest";
 import type { OperationSummary } from "@bindings/OperationSummary";
 import type { Page } from "@bindings/Page";
 import type { PairingRef } from "@bindings/PairingRef";
@@ -32,6 +31,8 @@ import type { PickedItems } from "@bindings/PickedItems";
 import type { PickItemsRequest } from "@bindings/PickItemsRequest";
 import type { PingResponse } from "@bindings/PingResponse";
 import type { Plan } from "@bindings/Plan";
+import type { PlannedAction } from "@bindings/PlannedAction";
+import type { PlanActionsRequest } from "@bindings/PlanActionsRequest";
 import type { ResolveConflictRequest } from "@bindings/ResolveConflictRequest";
 import type { Rule } from "@bindings/Rule";
 import type { RulePreviewRequest } from "@bindings/RulePreviewRequest";
@@ -63,17 +64,19 @@ export const api = {
   filesCancel: (req: CancelRequest) => call<null>("files_cancel", req),
   filesList: (req: FileListRequest) => call<Page<FileItem>>("files_list", req),
   filesGetMetadata: (req: IdRequest) => call<FileDetail>("files_get_metadata", req),
+  filesThumbnail: (req: IdRequest) => call<string | null>("files_thumbnail", req),
   filesReveal: (req: IdRequest) => call<null>("files_reveal", req),
   scansLatest: () => call<ScanSummary | null>("scans_latest"),
   categoriesSummary: (req: ScanRef) => call<CategorySummary[]>("categories_summary", req),
   categorizePreview: (req: CategorizePreviewRequest) => call<Plan>("categorize_preview", req),
   operationApply: (req: ApplyRequest) => call<JobStarted>("operation_apply", req),
+  operationApplySelected: (req: ApplySelectedRequest) => call<JobStarted>("operation_apply_selected", req),
   historyList: (req?: HistoryListRequest) => call<Page<OperationSummary>>("history_list", req),
   operationDetail: (req: OperationDetailRequest) => call<OperationDetail>("operation_detail", req),
+  duplicatesList: (req: DuplicatesListRequest) => call<DuplicatesPage>("duplicates_list", req),
   planActions: (req: PlanActionsRequest) => call<Page<PlannedAction>>("plan_actions", req),
   operationUndo: (req: IdRequest) => call<JobStarted>("operation_undo", req),
   duplicatesFind: (req: ScanRef) => call<JobStarted>("duplicates_find", req),
-  duplicatesList: (req: DuplicatesListRequest) => call<DuplicatesPage>("duplicates_list", req),
   duplicatesPreview: (req: DuplicatesPreviewRequest) => call<Plan>("duplicates_preview", req),
   rulesList: () => call<Rule[]>("rules_list"),
   rulesSave: (req: Rule) => call<Rule>("rules_save", req),

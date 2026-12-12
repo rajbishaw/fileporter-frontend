@@ -1,85 +1,58 @@
+import type { FileKind } from "@bindings/FileKind";
+import { CategoryBrowser } from "../components/CategoryBrowser";
+import { SuggestionsLauncher, SuggestionsPopup } from "../components/Suggestions";
 import { NeedScan } from "../components/ui";
-import { CATS, ICON, catName } from "../data/mock";
-import { cx } from "../lib/cx";
-import { fmt, sum } from "../lib/format";
+import { CATS } from "../data/mock";
+import { CategoryPreviewDialog } from "../dialogs/OperationDialogs";
+import { sum } from "../lib/format";
 import { useApp } from "../state/AppContext";
-import type { PageDef } from "../types";
+import type { FileType, PageDef } from "../types";
+import { useState } from "react";
+
+const KINDS: Record<FileType, FileKind> = {
+  doc: "document", img: "image", vid: "video", aud: "audio", zip: "archive", code: "code", other: "other",
+};
 
 function Categories() {
-  const { state, update, openModal, pathOf } = useApp();
+  const { state, update, pathOf } = useApp();
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const { files, scan, selCat } = state;
   if (!files.length) return <NeedScan />;
+  const categories = CATS.map((category) => {
+    const items = files.filter((file) => file.t === category.k);
+    return { kind: KINDS[category.k], fileCount: items.length, totalBytes: sum(items) };
+  });
 
   return (
     <>
-      <div className="row mb-3.5">
-        <span className="muted small">
+      <div className="category-toolbar category-toolbar-prototype">
+        <span className="category-scan">
           Based on the last scan of <b>{scan.folder}</b>
         </span>
         <span className="flex-1"></span>
-        <button className="btn pri" onClick={() => openModal({ type: "categoryPreview" })}>
+        <button className="btn pri" onClick={() => setSuggestionsOpen(true)}>
           Organize by category…
         </button>
       </div>
-      <div className="grid g4">
-        {CATS.map((c) => {
-          const fs = files.filter((x) => x.t === c.k);
-          return (
-            <div
-              key={c.k}
-              className={cx("card catc", selCat === c.k && "sel")}
-              tabIndex={0}
-              onClick={() =>
-                update((s) => {
-                  s.selCat = c.k;
-                })
-              }
-            >
-              <div className="row">
-                <span className="text-[22px]">{ICON[c.k]}</span>
-                <b>{c.n}</b>
-              </div>
-              <div className="n mt-1.5">{fs.length}</div>
-              <div className="muted small">
-                {fmt(sum(fs))} · {c.ext}
-              </div>
-            </div>
-          );
+      <CategoryBrowser
+        categories={categories}
+        kind={selCat ? KINDS[selCat] : null}
+        onKindChange={(kind) => update((s) => {
+          s.selCat = kind ? CATS.find((category) => KINDS[category.k] === kind)?.k ?? null : null;
         })}
-      </div>
-      {selCat ? (
-        <>
-          <h3 className="mt-[22px] mb-2">{catName(selCat)}</h3>
-          <div className="card p-0">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Size</th>
-                  <th>Current location</th>
-                  <th>Would move to</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files
-                  .filter((x) => x.t === selCat)
-                  .map((x) => (
-                    <tr key={x.id}>
-                      <td>
-                        {ICON[x.t]} {x.name}
-                      </td>
-                      <td>{fmt(x.size)}</td>
-                      <td className="path">{pathOf(x.dir, "")}</td>
-                      <td className="path">{pathOf([scan.folder!, catName(selCat)], "")}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : (
-        <p className="muted small mt-4">Select a category to see its files.</p>
-      )}
+        files={files.filter((file) => file.t === selCat).map((file) => ({
+          id: String(file.id), name: file.name, kind: KINDS[file.t], size: file.size,
+          path: pathOf(file.dir, file.name), modifiedAt: file.mod,
+        }))}
+        loading={false}
+        desktop={false}
+        managerLabel=""
+        revision="prototype"
+      />
+      <SuggestionsLauncher count={files.length} onOpen={() => setSuggestionsOpen(true)} />
+      {suggestionsOpen && <SuggestionsPopup onClose={() => setSuggestionsOpen(false)}>
+        <CategoryPreviewDialog onClose={() => setSuggestionsOpen(false)} />
+      </SuggestionsPopup>}
     </>
   );
 }
@@ -92,14 +65,14 @@ export const categoriesPage: PageDef = {
       "Smart categorization by file type. Shows counts and sizes per category and lets the user move files into category folders after a preview.",
     avail: [
       "Category cards with file count and total size",
-      "Click a card to list its files",
-      "“Organize by category” → preview of every move → confirm → progress → done with Undo",
+      "Open a category to browse file cards and details",
+      "FilePotter Suggestions → select moves → confirm → progress → done with Undo",
       "Collision handling if a destination file already exists",
     ],
     flow: ["Pick category view", "Preview moves", "Confirm", "Apply / progress", "Done + Undo (History)"],
     cmds: [
       "categorize_preview(folder) → PlannedOperation[]",
-      "operation_apply(planId) → operationId",
+      "operation_apply_selected(planId, actionIds) → operationId",
       "event op://progress",
       "operation_undo(operationId)",
     ],

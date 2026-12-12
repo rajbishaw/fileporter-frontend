@@ -1,4 +1,5 @@
 import { FutureChip, StatusChip } from "../components/ui";
+import { DashboardCard } from "../components/DashboardCard";
 import { SHOW_FUTURE } from "../config";
 import { dupGroups } from "../lib/format";
 import { useApp } from "../state/AppContext";
@@ -6,32 +7,25 @@ import type { PageDef } from "../types";
 
 function Overview() {
   const { state, go } = useApp();
-  const { files, devices, history } = state;
+  const { files, devices, history, transfers } = state;
+  const trusted = devices.filter((d) => d.state === "trusted");
+  const last = transfers[0];
 
   return (
     <>
-      <div className="grid g3">
-        <div className="card">
-          <div className="muted small">Files scanned</div>
-          <div className="stat">{files.length || "—"}</div>
-          <button className="btn sm pri mt-2" onClick={() => go("scan")}>
-            {files.length ? "Browse files" : "Scan a folder"}
-          </button>
-        </div>
-        <div className="card">
-          <div className="muted small">Duplicate groups</div>
-          <div className="stat">{files.length ? dupGroups(files).length : "—"}</div>
-          <button className="btn sm pri mt-2" onClick={() => go("duplicates")}>
-            Review duplicates
-          </button>
-        </div>
-        <div className="card">
-          <div className="muted small">Trusted devices nearby</div>
-          <div className="stat">{devices.filter((d) => d.state === "trusted").length}</div>
-          <button className="btn sm pri mt-2" onClick={() => go("send")}>
-            Send files
-          </button>
-        </div>
+      <div className="dashboard-grid">
+        <DashboardCard title="Files scanned" value={files.length || "—"}
+          description={files.length ? `Last scan: ${state.scan.folder}` : "No folder scanned yet"}
+          action={<button className="btn sm pri" onClick={() => go("scan")}>{files.length ? "Browse files" : "Scan a folder"}</button>} />
+        <DashboardCard title="Duplicate groups" value={files.length ? dupGroups(files).length : "—"}
+          description={files.length ? "Review matching files" : "Scan a folder first"}
+          action={<button className="btn sm" onClick={() => go("duplicates")}>Review duplicates</button>} />
+        <DashboardCard title="Paired computers" value={trusted.length}
+          description={trusted.length ? `${trusted.length} trusted nearby` : "None paired yet"}
+          action={<button className="btn sm pri" onClick={() => go("send")}>Send files</button>} />
+        <DashboardCard title="Last transfer" value={last ? (last.dir === "sent" ? "Sent" : "Received") : "—"}
+          description={last ? `${last.what} · ${last.status}` : "No transfers yet"}
+          action={<button className="btn sm" onClick={() => go("transfers")}>View transfers</button>} />
       </div>
 
       {SHOW_FUTURE && (
@@ -85,11 +79,12 @@ export const overviewPage: PageDef = {
   title: "Overview",
   sub: "Organize files safely and share them with nearby computers. Every change is previewed first and can be undone.",
   spec: {
-    purpose: "Home dashboard. Shows the three headline counts and the most recent operations.",
+    purpose: "Home dashboard. Shows key metrics and the most recent operations.",
     avail: [
       "Files scanned, with a shortcut to scan or browse",
       "Duplicate groups found in the last scan",
       "Trusted devices currently nearby",
+      "Most recent transfer",
       "Recent activity from the operation history",
       "Future: AI suggestions for storage clean-up and duplicates (hidden)",
     ],

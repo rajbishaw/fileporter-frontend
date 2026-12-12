@@ -1,5 +1,8 @@
 import { EmptyBox, NeedScan, StateSwitch } from "../components/ui";
+import { FileListView } from "../components/FileListView";
+import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
 import { ICON } from "../data/mock";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
 import { binName, dupGroups, fmt, isDupSelected, sum } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import { selectedDuplicates, useActions } from "../state/useActions";
@@ -7,6 +10,7 @@ import type { PageDef } from "../types";
 
 function Duplicates() {
   const { state, update, go, pathOf } = useApp();
+  const [viewSize, setViewSize] = useFileViewSize();
   const { dupConfirm, selectSuggestedDuplicates } = useActions();
   const { files, dupSel, plat } = state;
   const forced = state.states.duplicates;
@@ -57,6 +61,7 @@ function Duplicates() {
           {`Move ${selN.length} to ${binName(plat)}…`}
         </button>
       </div>
+      <FileViewSelector size={viewSize} onChange={setViewSize} />
       {gs.map((g) => {
         const kept = g.filter((x, i) => !isDupSelected(dupSel, x.id, i)).length;
         return (
@@ -73,24 +78,12 @@ function Duplicates() {
                 <span className="chip ok">Keeping {kept}</span>
               )}
             </div>
-            {g.map((x, i) => (
-              <label key={x.id}>
-                <input
-                  type="checkbox"
-                  checked={isDupSelected(dupSel, x.id, i)}
-                  onChange={(e) =>
-                    update((s) => {
-                      s.dupSel[x.id] = e.target.checked;
-                    })
-                  }
-                />{" "}
-                <span className="flex-1">
-                  {x.name} {i === 0 && <span className="chip info">oldest – suggested keep</span>}
-                </span>
-                <span className="path">{pathOf(x.dir, "")}</span>
-                <span className="muted small w-[90px] text-right">{x.mod}</span>
-              </label>
-            ))}
+            <FileListView selector={false} revision="prototype" items={g.map((x, i) => ({
+              file: { id: String(x.id), name: x.name, kind: PROTOTYPE_FILE_KINDS[x.t], size: x.size, path: pathOf(x.dir, ""), modifiedAt: x.mod },
+              selected: isDupSelected(dupSel, x.id, i),
+              onSelect: (checked) => update((s) => { s.dupSel[x.id] = checked; }),
+              description: i === 0 ? <span className="chip info">oldest – suggested keep</span> : undefined,
+            }))} />
           </div>
         );
       })}

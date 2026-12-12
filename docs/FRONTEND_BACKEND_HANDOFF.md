@@ -1,5 +1,107 @@
 # FilePorter — Frontend → Backend Handoff
 
+## Current integration addendum — 13 Dec 2026
+
+This addendum supersedes the historical prototype snapshot below. It describes the current
+working trees, not a released or merged contract. For the agreed API, use the backend's
+`docs/contracts/commands.md` and generated `bindings/` after the teams reconcile these changes.
+
+### Baseline and delivery status
+
+- The desktop frontend uses Tauri IPC and expects contract **0.6.0**. The browser-only prototype
+  uses simulated data; it is not evidence that a backend feature works.
+- The sibling backend working tree contains the `origin/develop` 0.6.0 duplicate, rule and
+  pagination changes, plus local additions described below. These backend changes are **uncommitted**;
+  they have not been merged or published as part of this handoff. Some files present on
+  `origin/develop` are untracked in the current `main` working tree. Do not treat a diff that
+  ignores untracked files as a complete integration.
+- Backend team: integrate the existing work onto the appropriate backend branch, preserving the
+  local additions and generated bindings. Review and test schema migrations 4–7, including upgrade
+  from schema 3 and backup/recovery. The local desktop database was backed up before migration.
+- The frontend imports types directly from the sibling backend `bindings/`; publish compatible
+  generated bindings and update the advertised contract version when changes are agreed.
+
+### Existing local backend additions to review and deliver
+
+| Addition | Current behavior and acceptance requirements |
+|---|---|
+| `files_thumbnail({ id })` | Uses a scanned file ID, not a frontend-supplied path. Resolves within the granted root and rejects symlinks/placeholders. Returns a bounded PNG data URL or `null` when unsupported; other errors remain explicit. PNG/JPEG/GIF/WebP images are limited to 20 MiB source size and 512 px output. macOS additionally uses Quick Look for supported document/video formats, with a 2 GiB source limit and timeout. Other platforms currently return image previews only. Verify permissions, malicious/large files, Quick Look failures, and macOS/Windows behavior. |
+| `operation_apply_selected({ planId, actionIds, confirmReplace })` | Applies **only** the selected actions from a categorization plan. Reject empty, duplicate or unknown IDs and non-categorization plans; revalidate paths and staleness. Require replacement confirmation only if a selected action replaces an existing file. Consume the original plan after applying; a new preview is needed for remaining actions. Preserve progress, partial/failure reporting, History and available Undo behavior. |
+
+These are already implemented in the **local** backend working tree; they are not requests to
+reimplement them from scratch. Review `crates/fp-fs/src/thumbnail.rs`,
+`src-tauri/src/commands/files.rs`, `crates/fp-organize/src/plan.rs`,
+`src-tauri/src/commands/organize.rs`, their registrations, tests, fixtures, and
+`bindings/ApplySelectedRequest.ts` in the backend repository.
+
+### Contract details the frontend currently relies on
+
+- `duplicates_find` is an asynchronous job; `duplicates_list` returns the 0.6.0 paged
+  `DuplicatesPage`, including global totals. Groups include at most 50 file records and a separate
+  `fileCount`; unlisted copies must remain protected by the backend's keep-one-copy validation.
+  `duplicates_preview`, rule save/list/delete/preview, and the normal preview/apply flow are
+  available in the integrated backend. They are **not** implemented by the browser prototype.
+- `categorize_preview`, `duplicates_preview` and `rules_preview` may return only the first 100
+  actions and `nextActionsCursor`. The frontend fetches all remaining pages via `plan_actions`
+  and refuses to apply an incomplete preview. `operation_detail` and duplicate groups are also
+  paged. Preserve cursor, total-count and expiration semantics, and return errors for invalid or
+  expired cursors/plans rather than silently returning incomplete results.
+- Every operation remains preview-first; no file changes occur until the user explicitly confirms.
+  Events use the operation ID and include progress and completed/partial/failed/cancelled outcomes.
+  Keep the existing stale-plan, conflict, Trash/Recycle Bin, journal and Undo safeguards.
+- Duplicate removal requires a review followed by a separate confirmation. The frontend now brings
+  that confirmation into view and shows full affected paths. A reported removal failure has not
+  yet been reproduced end-to-end in the native app; no new backend command is established as needed.
+  Backend QA should verify actual Trash/Recycle Bin removal, per-file failures, refresh, and Undo
+  with isolated fixtures on both platforms. Capture the error and operation ID if it still fails.
+- `folders_grant` opens the native picker and returns no folder on cancellation; `files_scan`
+  starts a scan only after a folder is selected. The recent **Choose a new folder** dropdown fix
+  is frontend-only and requires no new backend command. Folder access grants remain immediate,
+  separate from staged Settings changes.
+- The frontend loads scan metadata and plan pages into memory for the global suggestions popup.
+  For large scans, coordinate on bounded/paged recommendation delivery and cancellation rather
+  than changing 0.6.0 paging shapes without a versioned contract.
+
+### Outstanding requests for the backend team
+
+The following are proposed follow-up work, not capabilities currently claimed by the popup:
+
+1. **Duplicate suggestions:** agree how the assistant can consume real duplicate groups without
+   automatically starting expensive detection or suggesting the last copy for removal. Existing
+   `duplicates_find/list/preview` already support the Duplicates page; reuse them where suitable.
+   The assistant's Duplicates filter currently has no recommendations or direct removal action.
+2. **Cleanup and archive actions:** define safe, previewable actions for explicitly selected large
+   or temporary files and, if supported, archiving. Currently these recommendations are review-only;
+   the UI uses a 500,000,000-byte large-file threshold and conservative temporary extensions
+   (`tmp`, `temp`, `part`, `crdownload`, `download`). These heuristics do not prove a file is safe
+   to remove. Prefer Trash/Recycle Bin over permanent deletion, report exact affected files and
+   per-file outcomes, and support Undo where technically possible. Agree supported platforms and
+   confirmation semantics before exposing actions.
+3. **Suggestion freshness and dismissal:** agree a scalable change-notification or invalidation
+   contract for external file changes and scan replacements. Today the UI refreshes after FilePorter
+   scan/operation events; external changes require a new scan. Dismissals are local to the webview,
+   keyed by category, path, size and modified time. Define stable identities and persistence only
+   if cross-device or backend-owned dismissal is required; do not silently reuse stale file IDs.
+4. **Preview coverage:** discuss safe thumbnail support for selected transfer items and history
+   entries that lack scanned file IDs, and Windows document/video previews. Do not accept arbitrary
+   paths from the UI; specify authorization, size/resource limits and an unsupported-file fallback.
+   The current backend does not expose a date-added field; distinguish it from creation time if added.
+5. **Compatibility and validation:** add contract/version checks for the two local commands, generate
+   fixtures and bindings, and exercise mixed versions, >100-action previews, >50-copy duplicate
+   groups, stale/expired plans, concurrent changes, cancelled pickers, partial failures and undo on
+   macOS and Windows. Confirm recovery after interrupted operations and failed migrations.
+
+### Verification recorded for this integration
+
+- Frontend production build and 23 Node tests passed.
+- Backend isolated integration passed 11 IPC tests, including duplicate/rule workflows, and 25
+  `fp-organize` tests, including selected categorization, duplicate safety and undo.
+- The rebuilt local desktop reported contract 0.6.0, migrated to schema 7 and connected to the UI;
+  a live duplicate check completed. Folder-picker interaction was checked with mocked desktop IPC.
+  Full native end-to-end coverage, Windows and two-device sharing remain to be verified.
+
+---
+
 > Historical prototype snapshot: this document predates the backend integration and does not
 > describe current live functionality. Use the backend's `docs/frontend/INTEGRATION_GUIDE.md`
 > and `docs/contracts/` for the current contract.

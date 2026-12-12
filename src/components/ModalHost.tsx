@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PairDialog, ForgetDeviceDialog, IncomingPairDialog } from "../dialogs/DeviceDialogs";
 import { DuplicatesConfirmDialog, KeepOneCopyDialog } from "../dialogs/DuplicateDialogs";
-import { CategoryPreviewDialog, ConfirmReplaceDialog, OperationDialog, UndoDialog } from "../dialogs/OperationDialogs";
+import { ConfirmReplaceDialog, OperationDialog, UndoDialog } from "../dialogs/OperationDialogs";
 import { RuleEditDialog, RuleNoMatchDialog, RulePreviewDialog } from "../dialogs/RuleDialogs";
 import { PermissionDialog, PickFolderDialog } from "../dialogs/ScanDialogs";
 import { CancelTransferDialog, IncomingConflictDialog } from "../dialogs/TransferDialogs";
@@ -14,8 +14,6 @@ function renderDialog(m: ModalSpec) {
       return <PickFolderDialog />;
     case "permission":
       return <PermissionDialog folder={m.folder} />;
-    case "categoryPreview":
-      return <CategoryPreviewDialog />;
     case "operation":
       return <OperationDialog />;
     case "confirmReplace":
@@ -45,7 +43,7 @@ function renderDialog(m: ModalSpec) {
   }
 }
 
-const WIDE: ModalSpec["type"][] = ["categoryPreview", "rulePreview"];
+const WIDE: ModalSpec["type"][] = ["rulePreview"];
 
 export function ModalHost() {
   const { modal, modalKey } = useApp();

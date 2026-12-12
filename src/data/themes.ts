@@ -67,12 +67,11 @@ export function loadTheme(): ThemeId {
   }
 }
 
-/** Applies the palette via <html data-theme> and remembers it (localStorage persists in the Tauri webview). */
+/** Applies the palette via <html data-theme>. */
 export function applyTheme(id: ThemeId) {
   document.documentElement.dataset.theme = id;
-  try {
-    localStorage.setItem(STORAGE_KEY, id);
-  } catch {
-    // Storage can be unavailable (e.g. private mode); the theme still applies for this session.
-  }
+}
+
+export function saveTheme(id: ThemeId) {
+  localStorage.setItem(STORAGE_KEY, id);
 }

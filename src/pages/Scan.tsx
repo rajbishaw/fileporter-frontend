@@ -1,16 +1,30 @@
+import { useEffect, useRef } from "react";
 import { EmptyBox, Kbd, StateSwitch } from "../components/ui";
-import { CATS, ICON, catName } from "../data/mock";
+import { FileListView } from "../components/FileListView";
+import { CATS } from "../data/mock";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
 import { dupGroups, fmt, modKey, sum } from "../lib/format";
 import { useApp, type SortKey } from "../state/AppContext";
 import { useActions } from "../state/useActions";
 import type { FileType, PageDef } from "../types";
 
 function Scan() {
-  const { state, update, go, setPreviewState, pathOf } = useApp();
+  const { state, update, go, setPreviewState, pathOf, consumeShortcut } = useApp();
   const { pickFolder, startScan, cancelScan } = useActions();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const chooseFolderRef = useRef<HTMLButtonElement>(null);
   const { plat, scan, files, filter, q, sort } = state;
   const st = state.states.scan || scan.state;
   const mac = plat === "mac";
+
+  useEffect(() => {
+    const request = state.shortcutRequest;
+    if (!request || state.page !== "scan") return;
+    if (request.action === "searchFiles" && st === "scanning") return;
+    consumeShortcut(request.id);
+    if (request.action === "pickFolder") pickFolder();
+    else if (request.action === "searchFiles") (searchRef.current ?? chooseFolderRef.current)?.focus();
+  }, [state.shortcutRequest, state.page, st, consumeShortcut, pickFolder]);
 
   const retry = () => {
     setPreviewState("scan", "live");
@@ -86,7 +100,7 @@ function Scan() {
         title="Scan a folder to get started"
         text="FilePorter only looks inside folders you choose. You can add more folders later."
       >
-        <button className="btn pri" data-focus onClick={pickFolder}>
+        <button ref={chooseFolderRef} className="btn pri" data-focus onClick={pickFolder}>
           Choose folder…
         </button>
         <div className="small muted mt-2.5">
@@ -125,18 +139,10 @@ function Scan() {
   const list = files
     .filter((x) => (filter === "all" || x.t === filter) && x.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (a[sort.k] > b[sort.k] ? 1 : a[sort.k] < b[sort.k] ? -1 : 0) * sort.d);
-  const arrow = (k: SortKey) => (sort.k === k ? (sort.d > 0 ? " ▲" : " ▼") : "");
   const sortBy = (k: SortKey) =>
     update((s) => {
       s.sort = { k, d: s.sort.k === k ? (-s.sort.d as 1 | -1) : 1 };
     });
-  const sortTh = (k: SortKey, label: string) => (
-    <th className="sort" onClick={() => sortBy(k)}>
-      {label}
-      {arrow(k)}
-    </th>
-  );
-
   return (
     <>
       <div className="banner ok">
@@ -151,6 +157,7 @@ function Scan() {
       </div>
       <div className="row mb-3">
         <input
+          ref={searchRef}
           type="search"
           placeholder="Search by name…"
           value={q}
@@ -178,48 +185,24 @@ function Scan() {
             </option>
           ))}
         </select>
+        <select aria-label="Sort files" value={sort.k} onChange={(e) => {
+          const next = e.target.value as SortKey;
+          update((s) => { s.sort = { k: next, d: 1 }; });
+        }}>
+          <option value="name">Name</option><option value="t">Type</option><option value="size">Size</option><option value="mod">Modified</option>
+        </select>
+        <button className="btn sm" onClick={() => sortBy(sort.k)}>{sort.d > 0 ? "Ascending" : "Descending"}</button>
         <span className="flex-1"></span>
         <span className="muted small">{list.length} shown</span>
         <button className="btn sm" onClick={pickFolder}>
           Scan another folder
         </button>
       </div>
-      <div className="card p-0 overflow-auto">
-        <table>
-          <thead>
-            <tr>
-              {sortTh("name", "Name")}
-              {sortTh("t", "Type")}
-              {sortTh("size", "Size")}
-              {sortTh("mod", "Modified")}
-              <th>Location</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.length ? (
-              list.map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    {ICON[x.t]} {x.name}
-                  </td>
-                  <td>
-                    <span className="chip mute">{catName(x.t)}</span>
-                  </td>
-                  <td>{fmt(x.size)}</td>
-                  <td>{x.mod}</td>
-                  <td className="path">{pathOf(x.dir, "")}</td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={5} className="empty">
-                  No files match “{q}”.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {list.length ? <FileListView revision="prototype" items={list.map((file) => ({
+        file: { id: String(file.id), name: file.name, kind: PROTOTYPE_FILE_KINDS[file.t], size: file.size,
+          path: pathOf(file.dir, ""), modifiedAt: file.mod },
+        collapsePath: true,
+      }))} /> : <div className="empty">No files match “{q}”.</div>}
     </>
   );
 }

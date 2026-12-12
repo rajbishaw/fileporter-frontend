@@ -1,6 +1,8 @@
 import { Fragment } from "react";
 import { FutureChip } from "../components/ui";
-import { CATS, ICON, SEED } from "../data/mock";
+import { FileListView } from "../components/FileListView";
+import { CATS, SEED } from "../data/mock";
+import { inferFileKind, PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
 import { dupGroups, fileManager, fmt, sum } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import type { PageDef } from "../types";
@@ -66,22 +68,9 @@ function Storage() {
         <div className="py-3 px-3.5">
           <b>Largest files</b>
         </div>
-        <table>
-          <tbody>
-            {[...fs]
-              .sort((a, b) => b.size - a.size)
-              .slice(0, 5)
-              .map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    {ICON[x.t]} {x.name}
-                  </td>
-                  <td className="path">{pathOf(x.dir, "")}</td>
-                  <td className="text-right">{fmt(x.size)}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+        <FileListView revision="prototype-storage" items={[...fs].sort((a, b) => b.size - a.size).slice(0, 5).map((x) => ({
+          file: { id: String(x.id), name: x.name, kind: PROTOTYPE_FILE_KINDS[x.t], size: x.size, path: pathOf(x.dir, ""), modifiedAt: x.mod },
+        }))} />
       </div>
     </>
   );
@@ -226,22 +215,12 @@ function DocSearch() {
           Indexed 212 of 240 documents <span className="spin"></span>
         </span>
       </div>
-      {RESULTS.map(([file, where, before, after]) => (
-        <div className="card mb-2.5" key={file}>
-          <div className="row">
-            <b>📄 {file}</b>
-            <span className="chip mute">{where}</span>
-            <span className="flex-1"></span>
-            <button className="btn sm">Open</button>
-            <button className="btn sm">Show in {fileManager(state.plat)}</button>
-          </div>
-          <p className="small mt-2 mb-0">
-            {before}
-            <span className="hl">revenue</span>
-            {after}
-          </p>
-        </div>
-      ))}
+      <FileListView revision="prototype-search" items={RESULTS.map(([file, where, before, after]) => ({
+        file: { id: file, name: file, kind: inferFileKind(file), size: 0, path: "" },
+        sizeUnavailable: true,
+        description: <><span className="chip mute">{where}</span><p className="small mt-2 mb-0">{before}<span className="hl">revenue</span>{after}</p></>,
+        actions: <><button className="btn sm">Open</button><button className="btn sm">Show in {fileManager(state.plat)}</button></>,
+      }))} />
     </>
   );
 }

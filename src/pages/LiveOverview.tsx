@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { Device } from "@bindings/Device";
-import type { DuplicatesPage } from "@bindings/DuplicatesPage";
 import type { OperationSummary } from "@bindings/OperationSummary";
 import type { ScanSummary } from "@bindings/ScanSummary";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
+import { DashboardCard } from "../components/DashboardCard";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 
@@ -28,7 +28,7 @@ const Failed = ({ e }: { e?: AppError }) =>
 export function LiveOverview() {
   const { go } = useApp();
   const [scan, setScan] = useState<Slot<ScanSummary | null>>({});
-  const [dupes, setDupes] = useState<Slot<DuplicatesPage | null>>({});
+  const [dupes, setDupes] = useState<Slot<{ groupCount: number; fileCount: number; recoverableBytes: number } | null>>({});
   const [devices, setDevices] = useState<Slot<Device[]>>({});
   const [history, setHistory] = useState<Slot<OperationSummary[]>>({});
   const [transfers, setTransfers] = useState<Slot<TransferSummary[]>>({});
@@ -45,9 +45,8 @@ export function LiveOverview() {
         load(api.historyList({ limit: 5 }).then((p) => p.items)),
         load(api.transfersList({ limit: 5 }).then((p) => p.items)),
       ]);
-      // Totals only: one group is enough to get groupCount and recoverableBytes.
       const scanId = latest.data?.scanId;
-      const dup: Slot<DuplicatesPage | null> = scanId ? await load(api.duplicatesList({ scanId, limit: 1 })) : { data: null };
+      const dup = scanId ? await load(api.duplicatesList({ scanId, limit: 1 })) : { data: null };
       if (!active || gen !== generation) return;
       setScan(latest);
       setDevices(nearby);
@@ -72,41 +71,25 @@ export function LiveOverview() {
   const online = paired.filter((d) => d.state === "trusted").length;
   const s = scan.data;
   const d = dupes.data;
+  const duplicateFileCount = d?.fileCount ?? 0;
+  const recoverableBytes = d?.recoverableBytes ?? 0;
   const last = transfers.data?.[0];
 
   return (
     <>
-      <div className="grid g4">
-        <div className="card">
-          <div className="muted small">Files scanned</div>
-          <div className="stat">{s ? s.filesScanned.toLocaleString() : "—"}</div>
-          {s && <div className="small muted">{s.folderName} · {fmt(s.totalBytes)}</div>}
-          <Failed e={scan.error} />
-          <button className="btn sm pri mt-2" onClick={() => go("scan")}>{s ? "Browse files" : "Scan a folder"}</button>
-        </div>
-        <div className="card">
-          <div className="muted small">Duplicate groups</div>
-          <div className="stat">{d && d.groupCount > 0 ? d.groupCount.toLocaleString() : "—"}</div>
-          <div className="small muted">
-            {!s ? "Scan a folder first" : d && d.groupCount > 0 ? `${fmt(d.recoverableBytes)} you could free · ${d.fileCount.toLocaleString()} files` : "Not checked yet, or none found"}
-          </div>
-          <Failed e={dupes.error} />
-          <button className="btn sm mt-2" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>
-        </div>
-        <div className="card">
-          <div className="muted small">Paired computers</div>
-          <div className="stat">{paired.length}</div>
-          <div className="small muted">{paired.length ? `${online} online now · ${paired.map((p) => p.name).join(", ")}` : "None paired yet"}</div>
-          <Failed e={devices.error} />
-          <button className="btn sm pri mt-2" onClick={() => go("devices")}>Nearby devices</button>
-        </div>
-        <div className="card">
-          <div className="muted small">Last transfer</div>
-          <div className="stat">{last ? (last.direction === "sent" ? "Sent" : "Received") : "—"}</div>
-          {last && <div className="small muted">{last.fileCount} {last.fileCount === 1 ? "file" : "files"} · {fmt(last.totalBytes)} · {last.state}</div>}
-          <Failed e={transfers.error} />
-          <button className="btn sm mt-2" onClick={() => go("send")}>Send files</button>
-        </div>
+      <div className="dashboard-grid">
+        <DashboardCard title="Files scanned" value={s ? s.filesScanned.toLocaleString() : "—"}
+          description={scan.error ? <Failed e={scan.error} /> : s ? `${s.folderName} · ${fmt(s.totalBytes)}` : "No folder scanned yet"}
+          action={<button className="btn sm pri" onClick={() => go("scan")}>{s ? "Browse files" : "Scan a folder"}</button>} />
+        <DashboardCard title="Duplicate groups" value={d && d.groupCount > 0 ? d.groupCount.toLocaleString() : "—"}
+          description={dupes.error ? <Failed e={dupes.error} /> : !s ? "Scan a folder first" : d && d.groupCount > 0 ? `${fmt(recoverableBytes)} you could free · ${duplicateFileCount.toLocaleString()} files` : "Not checked yet, or none found"}
+          action={<button className="btn sm" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>} />
+        <DashboardCard title="Paired computers" value={devices.error ? "—" : paired.length}
+          description={devices.error ? <Failed e={devices.error} /> : paired.length ? `${online} online now · ${paired.map((p) => p.name).join(", ")}` : "None paired yet"}
+          action={<button className="btn sm pri" onClick={() => go("devices")}>Nearby devices</button>} />
+        <DashboardCard title="Last transfer" value={last ? (last.direction === "sent" ? "Sent" : "Received") : "—"}
+          description={transfers.error ? <Failed e={transfers.error} /> : last ? `${last.fileCount} ${last.fileCount === 1 ? "file" : "files"} · ${fmt(last.totalBytes)} · ${last.state}` : "No transfers yet"}
+          action={<button className="btn sm" onClick={() => go("send")}>Send files</button>} />
       </div>
 
       <div className="grid g2 mt-4">

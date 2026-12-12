@@ -1,72 +1,72 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CollisionSelect } from "../components/ui";
-import { CATS, ICON, catName } from "../data/mock";
-import { binName } from "../lib/format";
+import { SuggestionsList, SuggestionsSummary } from "../components/Suggestions";
+import { catName } from "../data/mock";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
+import { binName, sum } from "../lib/format";
+import { conflictWarning } from "../lib/suggestions";
 import { useApp } from "../state/AppContext";
 import { useActions } from "../state/useActions";
 import type { CollisionPolicy } from "../types";
 
-export function CategoryPreviewDialog() {
-  const { state, closeModal, pathOf } = useApp();
+const noThumbnail = async () => null;
+
+export function CategoryPreviewDialog({ onClose }: { onClose: () => void }) {
+  const { state } = useApp();
   const { applyOp } = useActions();
   const [policy, setPolicy] = useState<CollisionPolicy>("keep");
+  const [confirming, setConfirming] = useState(false);
   const folder = state.scan.folder!;
-  const moves = state.files.slice(0, 20);
+  const moves = state.files;
+  const [selected, setSelected] = useState(() => new Set(moves.map((file) => String(file.id))));
   const conflict = moves.find((x) => x.name.startsWith("project-assets (2)"));
+  const chosen = moves.filter((file) => selected.has(String(file.id)) && !(file === conflict && policy === "skip"));
+  const suggestions = useMemo(() => moves.map((file) => {
+    const destination = catName(file.t);
+    const isConflict = file === conflict;
+    const isSkipped = isConflict && policy === "skip";
+    return {
+      id: String(file.id),
+      name: file.name,
+      category: "organize" as const,
+      file: { id: String(file.id), name: file.name, kind: PROTOTYPE_FILE_KINDS[file.t], size: file.size, path: "" },
+      location: file.dir[file.dir.length - 1] ?? "Unavailable",
+      action: isSkipped ? "Skip" : "Move",
+      explanation: isSkipped ? "This file will stay where it is." : `Move this file into the ${destination} folder.`,
+      destination,
+      disabled: isSkipped,
+      warning: isConflict ? conflictWarning(policy === "keep" ? "keepBoth" : policy, binName(state.plat)) : undefined,
+    };
+  }), [moves, conflict, policy, state.plat]);
 
   return (
     <>
-      <div className="mh">
-        <div className="text-[24px]">👀</div>
-        <div>
-          <h2>Preview: organize {folder} by category</h2>
-          <p className="small muted mt-1 mb-0">
-            {moves.length} files will move into {CATS.length} folders. Nothing is changed until you confirm.
-          </p>
-        </div>
+      <div className="suggestions-popup-body">
+        <SuggestionsSummary count={moves.length} bytes={sum(moves)} />
+        {!confirming ? <SuggestionsList suggestions={suggestions} selected={selected} load={noThumbnail} onSelect={(ids, checked) => setSelected((previous) => {
+          const next = new Set(previous);
+          ids.forEach((id) => { if (checked) next.add(id); else next.delete(id); });
+          return next;
+        })} /> : <div className="suggestions-confirm-list">
+          <h3>Confirm file moves</h3>
+          <p className="small muted">Only these files will be moved.</p>
+          {chosen.map((file) => <div key={file.id}>
+            <p>{file.name} → {catName(file.t)}</p>
+            {file === conflict && <p className="suggestion-warning">{conflictWarning(policy === "keep" ? "keepBoth" : policy, binName(state.plat))}</p>}
+          </div>)}
+        </div>}
+        {!confirming && conflict && <details className="suggestions-conflicts"><summary>Name conflict options</summary><CollisionSelect value={policy} onChange={setPolicy} /></details>}
       </div>
-      <div className="mb">
-        <div className="banner warn">
-          ⚠️{" "}
-          <div>
-            1 name conflict: <b>project-assets (2).zip</b> already exists in Archives. Choose what to do below. Default is{" "}
-            <b>Keep both</b>.
-          </div>
-        </div>
-        <div className="max-h-[260px] overflow-auto border border-line rounded-lg">
-          <table>
-            <thead>
-              <tr>
-                <th>File</th>
-                <th>From</th>
-                <th>To</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moves.map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    {ICON[x.t]} {x.name} {x === conflict && <span className="chip warn">conflict</span>}
-                  </td>
-                  <td className="path">{pathOf(x.dir, "")}</td>
-                  <td className="path">{pathOf([folder, catName(x.t)], "")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <CollisionSelect value={policy} onChange={setPolicy} />
-      </div>
-      <div className="mf">
-        <button className="btn" onClick={closeModal}>
-          Cancel
+      <div className="suggestions-popup-footer">
+        <button className="btn" onClick={() => { if (confirming) setConfirming(false); else onClose(); }}>
+          {confirming ? "Back" : "Cancel"}
         </button>
         <button
           className="btn pri"
-          data-focus
-          onClick={() => applyOp({ kind: "Categorize", title: "Organized " + folder + " by type", n: moves.length, policy })}
+          disabled={!chosen.length}
+          onClick={() => { if (!confirming) { setConfirming(true); return; } onClose(); applyOp({ kind: "Categorize", title: "Organized " + folder + " by type", n: chosen.length, policy }); }}
         >
-          Move {moves.length} files
+          {confirming ? "Confirm and Apply" : `Apply ${chosen.length} ${chosen.length === 1 ? "suggestion" : "suggestions"}`}
         </button>
       </div>
     </>

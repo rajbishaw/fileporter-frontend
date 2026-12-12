@@ -14,14 +14,14 @@ export function PageHeader() {
       <div>
         <h1>
           {p.title} {p.future && <FutureChip />}{" "}
-          {!isDesktop() && ((state.page === "duplicates" && SAMPLE_DUPLICATES) || (state.page === "rules" && SAMPLE_RULES)) && (
+          {state.mode === "development" && !isDesktop() && ((state.page === "duplicates" && SAMPLE_DUPLICATES) || (state.page === "rules" && SAMPLE_RULES)) && (
             <span className="chip warn">Sample data · no files changed</span>
           )}
         </h1>
         <p>{p.sub}</p>
       </div>
       <span className="sp"></span>
-      {!isDesktop() && Head && <Head />}
+      {state.mode === "development" && !isDesktop() && Head && <Head />}
     </div>
   );
 }

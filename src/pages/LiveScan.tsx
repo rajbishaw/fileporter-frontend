@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
@@ -8,8 +8,11 @@ import type { GrantedFolder } from "@bindings/GrantedFolder";
 import { api } from "../backend/api";
 import { isAppError } from "../backend/call";
 import { track } from "../backend/events";
+import { FileListView } from "../components/FileListView";
+import { FilePreview } from "../components/FileVisuals";
 import { EmptyBox } from "../components/ui";
 import { fmt } from "../lib/format";
+import { createThumbnailLoader, fileDate, fileType } from "../lib/categoryFiles";
 import { useApp } from "../state/AppContext";
 
 function errorOf(error: unknown): AppError {
@@ -17,8 +20,13 @@ function errorOf(error: unknown): AppError {
 }
 
 export function LiveScan() {
-  const { state, update, announce } = useApp();
+  const { state, update, announce, consumeShortcut } = useApp();
   const scan = state.liveScan;
+  const searchRef = useRef<HTMLInputElement>(null);
+  const chooseFolderRef = useRef<HTMLButtonElement>(null);
+  const retryNewFolder = useRef(false);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const infoButtonRef = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [startError, setStartError] = useState<AppError | null>(null);
@@ -31,10 +39,15 @@ export function LiveScan() {
   const [nextCursor, setNextCursor] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<FileDetail | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [folderId, setFolderId] = useState("");
   const [includeHidden, setIncludeHidden] = useState(false);
+
+  useEffect(() => {
+    if (!detail) return;
+    detailRef.current?.focus({ preventScroll: true });
+    detailRef.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [detail]);
 
   useEffect(() => {
     let active = true;
@@ -52,6 +65,7 @@ export function LiveScan() {
   }, [update]);
 
   const scanId = scan.summary?.scanId;
+  const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
   useEffect(() => {
     if (!scanId || scan.status === "scanning") return;
@@ -65,7 +79,6 @@ export function LiveScan() {
       if (!active) return;
       setItems(page.items);
       setNextCursor(page.nextCursor);
-      setScrollTop(0);
     }).catch((e: unknown) => {
       if (active) {
         setItems([]);
@@ -129,19 +142,22 @@ export function LiveScan() {
     setCursors([undefined]);
   };
 
-  const start = async () => {
+  const start = async (chooseNewFolder = false) => {
     if (busy || scan.status === "scanning") return;
     setBusy(true);
     setError(null);
     setStartError(null);
     try {
-      let selectedId = folderId;
+      let selectedId = chooseNewFolder ? "" : folderId;
+      retryNewFolder.current = !selectedId;
       if (!selectedId) {
         const { folder } = await api.foldersGrant({ title: "Choose a folder to scan" });
         if (!folder) return;
         selectedId = folder.id;
         setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
       }
+      setFolderId(selectedId);
+      retryNewFolder.current = false;
       const { operationId } = await api.filesScan({ folderId: selectedId, includeHidden });
       follow(operationId);
     } catch (e) {
@@ -158,6 +174,15 @@ export function LiveScan() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    const request = state.shortcutRequest;
+    if (!request || state.page !== "scan") return;
+    if (request.action === "searchFiles" && scan.status === "scanning") return;
+    consumeShortcut(request.id);
+    if (request.action === "pickFolder") void start(true);
+    else if (request.action === "searchFiles") (searchRef.current ?? chooseFolderRef.current)?.focus();
+  }, [state.shortcutRequest, state.page, scan.status, consumeShortcut]);
 
   const cancel = async () => {
     if (!scan.operationId) return;
@@ -180,9 +205,6 @@ export function LiveScan() {
   const percentage = scan.progress?.total
     ? Math.min(100, (scan.progress.filesScanned / scan.progress.total) * 100)
     : undefined;
-  const first = Math.max(0, Math.floor(scrollTop / 44) - 2);
-  const visible = items.slice(first, first + 15);
-
   return (
     <>
       {showError && (
@@ -191,14 +213,18 @@ export function LiveScan() {
             <b>{showError.code === "E_INTERNAL" ? "An unexpected error occurred." : showError.message}</b>
             <div className="small">{showError.code}</div>
             {showError.code === "E_PERMISSION_DENIED" && <div className="small">Check folder permissions in your operating system settings.</div>}
-            {showError.retryable && (showError === startError || showError === scan.error) && <button className="btn sm" disabled={busy || scan.status === "scanning"} onClick={() => { void start(); }}>Try again</button>}
+            {showError.retryable && (showError === startError || showError === scan.error) && <button className="btn sm" disabled={busy || scan.status === "scanning"} onClick={() => { void start(retryNewFolder.current); }}>Try again</button>}
           </div>
         </div>
       )}
       {scan.status !== "scanning" && <div className="row mb-3">
         <label htmlFor="scan-folder">Folder</label>
-        <select id="scan-folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-          <option value="">Choose a new folder…</option>
+        <select id="scan-folder" value={folderId} disabled={busy} onChange={(e) => {
+          if (e.target.value === "__new_folder__") void start(true);
+          else setFolderId(e.target.value);
+        }}>
+          <option value="" disabled>Select a saved folder…</option>
+          <option value="__new_folder__">Choose a new folder…</option>
           {folders.map((folder) => <option key={folder.id} value={folder.id} disabled={!folder.available}>{folder.displayName}{!folder.available ? " (unavailable)" : ""}</option>)}
         </select>
         <label className="row"><input type="checkbox" checked={includeHidden} onChange={(e) => setIncludeHidden(e.target.checked)} /> Include hidden files</label>
@@ -219,7 +245,7 @@ export function LiveScan() {
       {scan.status === "failed" && !scan.error && <div className="banner err" role="alert">Scan failed. Check the application logs.</div>}
       {scan.status !== "scanning" && !scan.summary && (
         <EmptyBox icon="🔍" title="Scan a folder to get started" text="Choose a folder using the native picker.">
-          <button className="btn pri" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Choose folder…"}</button>
+          <button ref={chooseFolderRef} className="btn pri" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Choose folder…"}</button>
         </EmptyBox>
       )}
       {scan.status !== "scanning" && scan.summary && (
@@ -231,7 +257,7 @@ export function LiveScan() {
             </div>
           </div>
           <div className="row mb-3">
-            <input type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
+            <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
             <select aria-label="Filter by type" value={kind} onChange={(e) => { setKind(e.target.value as FileKind | ""); setCursors([undefined]); }}>
               <option value="">All types</option>
               {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
@@ -244,20 +270,37 @@ export function LiveScan() {
             <button className="btn sm" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Scan another folder"}</button>
           </div>
           {loading ? <p>Loading files…</p> : error ? null : items.length === 0 ? <div className="empty">No files found.</div> : (
-            <div key={`${scanId}:${query}:${kind}:${sort}:${descending}:${cursor ?? ""}`} className="card p-0 overflow-auto" style={{ height: 440 }} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-              <div style={{ height: first * 44 }}></div>
-              {visible.map((file) => (
-                <div key={file.id} className="row px-3" style={{ height: 44, flexWrap: "nowrap", borderBottom: "1px solid var(--row-line)" }}>
-                  <span className="flex-1" title={file.name}>{file.name} {file.isPlaceholder && <span className="chip mute">Cloud</span>} {file.isSymlink && <span className="chip mute">Link</span>}</span>
-                  <span className="small muted">{fmt(file.sizeBytes)}</span>
-                  <button className="btn sm" onClick={() => { api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
-                  <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button>
-                </div>
-              ))}
-              <div style={{ height: Math.max(0, items.length - first - visible.length) * 44 }}></div>
-            </div>
+            <FileListView revision={scanId ?? ""} load={loadThumbnail} items={items.map((file) => ({
+              file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
+                path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
+                thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
+              collapsePath: true,
+              actions: <><button className="btn sm" onClick={(event) => { infoButtonRef.current = event.currentTarget; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
+                <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button></>,
+            }))} />
           )}
-          {detail && <div className="card mt-2"><b>{detail.file.name}</b><p className="path">{displayPath(detail.file)}</p><p className="small">Modified: {detail.file.modifiedAt ? new Date(detail.file.modifiedAt).toLocaleString() : "Unknown"} · {detail.isReadOnly ? "Read-only" : "Writable"}</p><button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>}
+          {detail && <div ref={detailRef} tabIndex={-1} className="file-detail card mt-2">
+            <FilePreview key={detail.file.id} large load={loadThumbnail} file={{
+              id: detail.file.id, name: detail.file.name, kind: detail.file.fileKind, size: detail.file.sizeBytes,
+              path: displayPath(detail.file), placeholder: detail.file.isPlaceholder, symlink: detail.file.isSymlink,
+              thumbnailId: ["image", "video", "document"].includes(detail.file.fileKind) && !detail.file.isPlaceholder && !detail.file.isSymlink ? detail.file.id : undefined,
+            }} />
+            <div className="file-detail-info"><h3>{detail.file.name}</h3>
+              <dl className="file-metadata detail-metadata">
+                <div><dt>File type</dt><dd>{fileType(detail.file.name)}</dd></div>
+                <div><dt>Size</dt><dd>{fmt(detail.file.sizeBytes)}</dd></div>
+                <div><dt>Created</dt><dd>{fileDate(detail.file.createdAt)}</dd></div>
+                <div><dt>Last modified</dt><dd>{fileDate(detail.file.modifiedAt)}</dd></div>
+                <div><dt>Location</dt><dd className="file-location">{displayPath(detail.file)}</dd></div>
+                <div><dt>Permissions</dt><dd>{detail.isReadOnly ? "Read-only" : "Writable"}</dd></div>
+              </dl>
+              <button className="btn sm" onClick={() => {
+                setDetail(null);
+                if (infoButtonRef.current?.isConnected) infoButtonRef.current.focus();
+                else searchRef.current?.focus();
+              }}>Close</button>
+            </div>
+          </div>}
           <div className="row mt-2">
             <button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button>
             <span className="small muted">Page {cursors.length}</span>

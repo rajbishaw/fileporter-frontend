@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CollisionSelect } from "../components/ui";
-import { ICON, SEED } from "../data/mock";
+import { FileListView } from "../components/FileListView";
+import { SEED } from "../data/mock";
+import { PROTOTYPE_FILE_KINDS } from "../lib/categoryFiles";
 import { useApp } from "../state/AppContext";
 import { useActions } from "../state/useActions";
 import type { CollisionPolicy, Rule } from "../types";
@@ -117,6 +119,7 @@ export function RulePreviewDialog({ id }: { id: number }) {
   const { state, closeModal, pathOf } = useApp();
   const { applyOp } = useActions();
   const [policy, setPolicy] = useState<CollisionPolicy>("keep");
+  const [unselected, setUnselected] = useState<Set<number>>(new Set());
   const r = state.rules.find((x) => x.id === id);
   if (!r) return null;
   const files = (state.files.length ? state.files : SEED).filter(r.match);
@@ -133,33 +136,19 @@ export function RulePreviewDialog({ id }: { id: number }) {
         </div>
       </div>
       <div className="mb">
+        <label className="row mb-2"><input type="checkbox" checked={files.every((file) => !unselected.has(file.id))}
+          onChange={(event) => setUnselected(event.target.checked ? new Set() : new Set(files.map((file) => file.id)))} /> Select all</label>
         <div className="max-h-[260px] overflow-auto border border-line rounded-lg">
-          <table>
-            <thead>
-              <tr>
-                <th>
-                  <input type="checkbox" defaultChecked aria-label="all" />
-                </th>
-                <th>File</th>
-                <th>From</th>
-                <th>To</th>
-              </tr>
-            </thead>
-            <tbody>
-              {files.map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    <input type="checkbox" defaultChecked />
-                  </td>
-                  <td>
-                    {ICON[x.t]} {x.name}
-                  </td>
-                  <td className="path">{pathOf(x.dir, "")}</td>
-                  <td className="path">{pathOf(r.dest, "")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <FileListView revision="prototype-rule" items={files.map((x) => ({
+            file: { id: String(x.id), name: x.name, kind: PROTOTYPE_FILE_KINDS[x.t], size: x.size,
+              path: `${pathOf(x.dir, "")} → ${pathOf(r.dest, "")}`, modifiedAt: x.mod },
+            selected: !unselected.has(x.id),
+            onSelect: (checked) => setUnselected((previous) => {
+              const next = new Set(previous);
+              if (checked) next.delete(x.id); else next.add(x.id);
+              return next;
+            }),
+          }))} />
         </div>
         <CollisionSelect value={policy} onChange={setPolicy} />
       </div>

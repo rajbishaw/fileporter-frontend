@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Fragment } from "react";
 import { EmptyBox, StateSwitch, StatusChip } from "../components/ui";
 import { useApp } from "../state/AppContext";
@@ -5,8 +6,17 @@ import { useActions } from "../state/useActions";
 import type { PageDef } from "../types";
 
 function History() {
-  const { state, update } = useApp();
+  const { state, update, consumeShortcut, toast } = useApp();
   const { undoOp } = useActions();
+
+  useEffect(() => {
+    const request = state.shortcutRequest;
+    if (!request || request.action !== "undoLatest" || state.page !== "history") return;
+    consumeShortcut(request.id);
+    const latest = state.history.find((entry) => entry.undo);
+    if (latest) undoOp(latest.id);
+    else toast("There is no recent operation to undo.");
+  }, [state.shortcutRequest, state.page, state.history, consumeShortcut, toast, undoOp]);
 
   if (state.states.history === "empty")
     return (
@@ -19,7 +29,7 @@ function History() {
 
   return (
     <>
-      <div className="card p-0">
+      <div className="card table-card p-0">
         <table>
           <thead>
             <tr>

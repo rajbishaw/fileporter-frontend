@@ -1,31 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { DuplicateAction } from "@bindings/DuplicateAction";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { PathDisplayMode } from "@bindings/PathDisplayMode";
 import type { Settings } from "@bindings/Settings";
-import type { SettingsPatch } from "@bindings/SettingsPatch";
 import { api } from "../backend/api";
+import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
+import { SettingsActions } from "../components/SettingsActions";
+import { Kbd } from "../components/ui";
+import { saveTheme } from "../data/themes";
+import { modKey } from "../lib/format";
+import { changedBackendSettings } from "../lib/settingsPrefs";
 import { useApp } from "../state/AppContext";
 import { ThemePicker } from "./Settings";
 
 export function LiveSettings() {
-  const { state, update } = useApp();
+  const { state, update, setSettingsGuard } = useApp();
+  const mod = modKey(state.plat);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [draft, setDraft] = useState<Settings | null>(null);
+  const [savedTheme, setSavedTheme] = useState(state.theme);
+  const [theme, setTheme] = useState(state.theme);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [foldersLoaded, setFoldersLoaded] = useState(false);
-  const [name, setName] = useState("");
   const [error, setError] = useState<AppError | null>(null);
+  const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const patch = settings && draft ? changedBackendSettings(settings, draft) : {};
+  const dirty = Object.keys(patch).length > 0 || theme !== savedTheme;
 
   const load = async () => {
     setError(null);
     try {
       const [next, granted] = await Promise.all([api.settingsGet(), api.foldersList()]);
       setSettings(next);
-      setName(next.deviceName);
+      setDraft(next);
       setFolders(granted);
       setFoldersLoaded(true);
       update((s) => { s.pathMode = next.pathDisplayMode; });
@@ -35,20 +46,60 @@ export function LiveSettings() {
   };
   useEffect(() => { void load(); }, []);
 
-  const change = async (patch: SettingsPatch) => {
+  const change = (next: Partial<Settings>) => {
+    setDraft((current) => current && { ...current, ...next });
+    setError(null);
+    setMessage(null);
+  };
+
+  const save = async (): Promise<boolean> => {
+    if (!settings || !draft || !dirty || busy) return false;
+    if (!draft.deviceName.trim()) {
+      setMessage({ type: "error", text: "Computer name cannot be empty." });
+      return false;
+    }
     setBusy(true);
     setError(null);
+    setMessage(null);
+    let backendSaved = false;
     try {
-      const next = await api.settingsSet(patch);
-      setSettings(next);
-      setName(next.deviceName);
-      update((s) => { s.pathMode = next.pathDisplayMode; });
+      if (Object.keys(patch).length) {
+        const next = await api.settingsSet(patch);
+        setSettings(next);
+        setDraft(next);
+        update((s) => { s.pathMode = next.pathDisplayMode; });
+        backendSaved = true;
+      }
+      if (theme !== savedTheme) {
+        saveTheme(theme);
+        setSavedTheme(theme);
+        update((s) => { s.theme = theme; });
+      }
+      setMessage({ type: "success", text: "Settings saved." });
+      return true;
     } catch (e) {
-      setError(toAppError(e));
+      console.error("Could not save settings.", e);
+      const error = toAppError(e);
+      setMessage({
+        type: "error",
+        text: backendSaved
+          ? "Backend settings were saved, but the theme could not be saved. Try again."
+          : error.code === "E_INTERNAL" ? "Could not save settings. Your changes are still pending." : error.message,
+      });
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  const discard = () => {
+    setDraft(settings);
+    setTheme(savedTheme);
+    setError(null);
+    setMessage(null);
+  };
+  useLayoutEffect(() => { setSettingsGuard({ dirty, busy, save, discard }); });
+  useLayoutEffect(() => () => { setSettingsGuard(null); }, [setSettingsGuard]);
 
   const grant = async () => {
     setBusy(true);
@@ -86,27 +137,29 @@ export function LiveSettings() {
   };
 
   return (
-    <div className="grid g2">
+    <div className="grid g2 settings-theme-preview" data-theme={theme}>
+      <SettingsActions dirty={dirty} busy={busy || !settings} onSave={() => { void save(); }} onDiscard={discard} />
+      {message && <div className={`banner ${message.type === "error" ? "err" : "ok"} col-span-2`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
       {error && <div className="banner err col-span-2" role="alert">{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message} ({error.code})</div>}
-      {!settings ? <div className="card">{error ? error.retryable && <button className="btn" onClick={() => { void load(); }}>Try again</button> : "Loading settings…"}</div> : (
+      {!draft ? <div className="card">{error ? error.retryable && <button className="btn" onClick={() => { void load(); }}>Try again</button> : "Loading settings…"}</div> : (
         <>
           <div className="card">
             <b>How file locations are shown</b>
             <div className="fld mt-2.5">
-              <select aria-label="Path display mode" value={settings.pathDisplayMode} disabled={busy} onChange={(e) => { void change({ pathDisplayMode: e.target.value as PathDisplayMode }); }}>
+              <select aria-label="Path display mode" value={draft.pathDisplayMode} disabled={busy} onChange={(e) => change({ pathDisplayMode: e.target.value as PathDisplayMode })}>
                 <option value="friendly">Friendly labels</option><option value="short">Shortened path</option><option value="full">Full path</option>
               </select>
             </div>
             <b>Safety defaults</b>
             <div className="fld mt-2.5">
               <label htmlFor="conflict-policy">When a file name already exists</label>
-              <select id="conflict-policy" value={settings.defaultConflictPolicy} disabled={busy} onChange={(e) => { void change({ defaultConflictPolicy: e.target.value as ConflictPolicy }); }}>
+              <select id="conflict-policy" value={draft.defaultConflictPolicy} disabled={busy} onChange={(e) => change({ defaultConflictPolicy: e.target.value as ConflictPolicy })}>
                 <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace (requires confirmation)</option>
               </select>
             </div>
             <div className="fld">
               <label htmlFor="duplicate-action">Default duplicate action</label>
-              <select id="duplicate-action" value={settings.defaultDuplicateAction} disabled={busy} onChange={(e) => { void change({ defaultDuplicateAction: e.target.value as DuplicateAction }); }}>
+              <select id="duplicate-action" value={draft.defaultDuplicateAction} disabled={busy} onChange={(e) => change({ defaultDuplicateAction: e.target.value as DuplicateAction })}>
                 <option value="trash">{state.backend?.capabilities.trashLabel ?? "Trash"}</option><option value="moveToReview">Move to review folder</option>
               </select>
               <span className="small muted">Duplicate detection is not available yet.</span>
@@ -114,19 +167,17 @@ export function LiveSettings() {
           </div>
           <div className="card">
             <b>Sharing</b>
-            <form onSubmit={(e) => { e.preventDefault(); void change({ deviceName: name }); }}>
-              <div className="fld mt-2.5">
-                <label htmlFor="device-name">This computer’s name</label>
-                <input id="device-name" type="text" value={name} maxLength={63} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <button className="btn" type="submit" disabled={busy || name === settings.deviceName || !name.trim()}>Save name</button>
-            </form>
+            <div className="fld mt-2.5">
+              <label htmlFor="device-name">This computer’s name</label>
+              <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
+            </div>
             <p className="small muted">Discovery visibility control is not available yet.</p>
           </div>
         </>
       )}
       <div className="card">
         <b>Folder access</b>
+        <p className="small muted">Folder access changes take effect immediately.</p>
         {!foldersLoaded ? <p className="small muted">Folder access has not been loaded.</p> : folders.length === 0 && <p className="small muted">No folders granted.</p>}
         {folders.map((folder) => (
           <div className="row mt-2" key={folder.id}>
@@ -141,13 +192,22 @@ export function LiveSettings() {
         {state.backend ? (
           <>
             <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>
-            {state.backend.ping.contractVersion !== "0.4.0" && <p className="banner warn">Expected backend contract 0.4.0.</p>}
+            {state.backend.ping.contractVersion !== BACKEND_CONTRACT_VERSION && <p className="banner warn">Expected backend contract {BACKEND_CONTRACT_VERSION}.</p>}
             <p className="small">File manager: {state.backend.capabilities.fileManagerLabel} · Trash: {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Unavailable"}</p>
             <p className="small muted">Background monitoring: {state.backend.capabilities.folderMonitoring ? "Available" : "Unavailable"} · Resumable transfers: {state.backend.capabilities.resumableTransfers ? "Available" : "Unavailable"}</p>
           </>
         ) : <p className="small muted">{state.backendError ?? "Connecting…"}</p>}
       </div>
-      <ThemePicker />
+      <div className="card">
+        <b>Keyboard shortcuts</b>
+        <table className="small mt-2"><tbody>
+          <tr><td>Choose a folder to scan</td><td><Kbd>{mod}</Kbd> <Kbd>O</Kbd></td></tr>
+          <tr><td>Search files</td><td><Kbd>{mod}</Kbd> <Kbd>F</Kbd></td></tr>
+          <tr><td>Undo the latest operation</td><td><Kbd>{mod}</Kbd> <Kbd>Z</Kbd></td></tr>
+        </tbody></table>
+        <p className="small muted">Undo opens a confirmation before changing files.</p>
+      </div>
+      <ThemePicker value={theme} disabled={busy || !settings} onChange={(next) => { setTheme(next); setMessage(null); }} />
     </div>
   );
 }

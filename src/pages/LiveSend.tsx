@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import { toAppError } from "../backend/call";
+import { FileListView } from "../components/FileListView";
+import { inferFileKind } from "../lib/categoryFiles";
 import { cx } from "../lib/cx";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
@@ -32,7 +34,10 @@ export function LiveSend() {
       {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Could not complete the request." : error.message} ({error.code})</div>}
       {!send.transferId && step === 1 && <div className="card">
         <div className="row"><b className="flex-1">What do you want to send?</b><button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("files")); }}>Choose files…</button><button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("folder")); }}>Choose folder…</button></div>
-        {send.selection?.items.length ? <><div className="mt-2">{send.selection.items.map((item, index) => <div className="row py-1" key={`${item.name}-${index}`}><span className="flex-1">{item.name}{item.isFolder && ` (${item.fileCount} files)`}</span><span className="small muted">{fmt(item.sizeBytes)}</span></div>)}</div><p className="small muted">{fmt(send.selection.totalBytes)} selected</p></> : <p className="small muted">Choose files or a folder with the native picker.</p>}
+        {send.selection?.items.length ? <><FileListView revision={send.selection.selectionId ?? "selection"} items={send.selection.items.map((item, index) => ({
+          file: { id: String(index), name: item.name, kind: inferFileKind(item.name), size: item.sizeBytes, path: "" },
+          folder: item.isFolder, description: item.isFolder ? `${item.fileCount} files` : undefined,
+        }))} /><p className="small muted">{fmt(send.selection.totalBytes)} selected</p></> : <p className="small muted">Choose files or a folder with the native picker.</p>}
         <button className="btn pri" disabled={!send.selection?.selectionId || busy} onClick={() => setStep(2)}>Next: choose device →</button>
       </div>}
       {!send.transferId && step === 2 && <div className="card">

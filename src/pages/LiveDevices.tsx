@@ -84,7 +84,7 @@ export function LiveDevices() {
         </form>
       </div>
       {!device ? <div className="empty">{searching ? "Looking for nearby computers…" : "No computers found yet."}</div> : (
-        <div className="grid grid-cols-[1.1fr_1fr]">
+        <div className="grid responsive-split">
           <div className="grid content-start gap-2">
             {devices.map((item) => <button key={item.deviceId} className={cx("dev", item.deviceId === device.deviceId && "sel")} onClick={() => { setSelected(item.deviceId); setForget(false); }}><span className="av">💻</span><span className="flex-1"><b>{item.name}</b><span className="small muted block">{item.os}</span></span><span className="chip mute">{item.state}</span></button>)}
           </div>

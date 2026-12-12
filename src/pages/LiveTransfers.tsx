@@ -5,6 +5,8 @@ import type { TransferIncoming } from "@bindings/TransferIncoming";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
+import { FileListView } from "../components/FileListView";
+import { inferFileKind } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
@@ -34,7 +36,11 @@ function IncomingCard({ item }: { item: TransferIncoming }) {
   return (
     <div className="card mb-3">
       <b>{item.device.name} wants to send {item.fileCount} {item.fileCount === 1 ? "file" : "files"}</b>
-      <p className="small muted">{fmt(item.totalBytes)} · {item.items.map((entry) => entry.name).join(", ")}</p>
+      <p className="small muted">{fmt(item.totalBytes)}</p>
+      <FileListView revision={item.transferId} items={item.items.map((entry, index) => ({
+        file: { id: String(index), name: entry.name, kind: inferFileKind(entry.name), size: entry.sizeBytes, path: "" },
+        folder: entry.isFolder, description: entry.isFolder ? `${entry.fileCount} files` : undefined,
+      }))} />
       {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Could not process the transfer." : error.message} ({error.code})</div>}
       <div className="row">
         <label htmlFor={`dest-${item.transferId}`}>Save to</label>
@@ -81,7 +87,7 @@ export function LiveTransfers() {
       {incoming.map((item) => <IncomingCard key={item.transferId} item={item} />)}
       {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Could not load or update transfers." : error.message} ({error.code})</div>}
       {loading ? <p>Loading transfers…</p> : !error && !entries.length ? <div className="empty">No transfers yet.</div> : (
-        <div className="card p-0"><table><thead><tr><th>Direction</th><th>Items</th><th>Device</th><th>Size</th><th>Status</th><th></th></tr></thead><tbody>
+        <div className="card table-card p-0"><table><thead><tr><th>Direction</th><th>Items</th><th>Device</th><th>Size</th><th>Status</th><th></th></tr></thead><tbody>
           {entries.map((entry) => {
             const progress = transferProgress[entry.transferId];
             const active = ["queued", "connecting", "awaitingApproval", "transferring", "verifying"].includes(entry.state);

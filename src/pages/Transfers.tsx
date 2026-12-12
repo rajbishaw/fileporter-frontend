@@ -23,7 +23,7 @@ function Transfers() {
     <>
       <div className="row mb-3.5">
         <button className="btn sm" onClick={simulateIncoming}>
-          Simulate incoming transfer
+          {state.mode === "development" ? "Simulate incoming transfer" : "Incoming transfer"}
         </button>
       </div>
       {inc && (
@@ -57,7 +57,7 @@ function Transfers() {
           </div>
         </div>
       )}
-      <div className="card p-0">
+      <div className="card table-card p-0">
         <table>
           <thead>
             <tr>
