@@ -15,6 +15,11 @@ import { inferFileKind } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 
+/** Why online-only (iCloud / OneDrive) files were left out of a preview. */
+export function onlineOnlyNote(n: number): string {
+  return `${n} online-only ${n === 1 ? "file was" : "files were"} left out: copying or moving ${n === 1 ? "it" : "them"} to another drive would download ${n === 1 ? "it" : "them"} first.`;
+}
+
 export function usePlanFlow(onFinished?: (result: OpCompleted) => void) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,6 +174,7 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
     <div className="card mt-3">
       <h3 ref={heading} tabIndex={plan.kind === "duplicates" ? -1 : undefined}>Preview: {plan.title}</h3>
       <p>{plan.actionCount} {plan.actionCount === 1 ? "file" : "files"} ({fmt(plan.totalBytes)}) {w.what}{plan.conflictCount ? ` · ${plan.conflictCount} name conflicts` : ""}. Nothing has changed yet.</p>
+      {!!plan.skippedOnlineOnly && <p className="small">{onlineOnlyNote(plan.skippedOnlineOnly)}</p>}
       {!complete && <div className="banner err">The preview did not load completely, so it can’t be applied. Preview again.</div>}
       {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button></div>}
       {!plan.actionCount && <p>No files match. Nothing would change.</p>}

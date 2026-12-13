@@ -51,7 +51,7 @@ export function LiveHistory() {
     let active = true;
     api.historyList({ limit: 50 }).then((page) => {
       if (!active) return;
-      const latest = page.items.find((entry) => entry.undoable);
+      const latest = page.items.find(canUndo);
       if (latest) setConfirm(latest);
       else toast("There is no recent operation that can be undone.");
     }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
@@ -68,6 +68,11 @@ export function LiveHistory() {
       setError(toAppError(e));
     }
   };
+
+  // The list only pre-checks undo (no disk work); remember operations whose
+  // full check refused, so their row shows the reason instead of Undo.
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const canUndo = (entry: OperationSummary) => entry.undoable && !refused[entry.operationId];
 
   const undo = async (entry: OperationSummary) => {
     if (starting || operationId || !entry.undoable) return;
@@ -91,7 +96,9 @@ export function LiveHistory() {
         }
       });
     } catch (e) {
-      setError(toAppError(e));
+      const err = toAppError(e);
+      if (err.code === "E_UNDO_UNAVAILABLE") setRefused((prev) => ({ ...prev, [entry.operationId]: err.message }));
+      setError(err);
       setConfirm(null);
       setRefresh((value) => value + 1);
     } finally {
@@ -122,7 +129,7 @@ export function LiveHistory() {
                 <td>
                   <div className="row">
                     <button className="btn sm" onClick={() => { void openDetail(entry.operationId); }}>Details</button>
-                    {entry.undoable ? <button className="btn sm" disabled={!!operationId || starting} onClick={() => setConfirm(entry)}>Undo</button> : entry.undoUnavailableReason && <span className="small muted">{entry.undoUnavailableReason}</span>}
+                    {canUndo(entry) ? <button className="btn sm" disabled={!!operationId || starting} onClick={() => setConfirm(entry)}>Undo</button> : (refused[entry.operationId] ?? entry.undoUnavailableReason) && <span className="small muted">{refused[entry.operationId] ?? entry.undoUnavailableReason}</span>}
                   </div>
                 </td>
               </tr>

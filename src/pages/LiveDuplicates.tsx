@@ -92,30 +92,48 @@ export function LiveDuplicates() {
     }
   };
 
+  // The running check's event subscription: dropped on unmount (the check
+  // itself keeps running in the backend and is picked up again on return).
+  const stopTracking = useRef<() => void>(() => {});
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; stopTracking.current(); stopTracking.current = () => {}; };
+  }, []);
+
+  // Show a running check (started here, earlier, or after a rescan) and refresh when it ends.
+  const follow = useCallback((s: ScanSummary, operationId: string, progress?: OpProgress) => {
+    stopTracking.current();
+    setFinding(operationId);
+    setFindProgress(progress ?? null);
+    let stop = () => {};
+    stop = track(operationId, (event) => {
+      if (event.name === "op://progress") setFindProgress(event.payload);
+      if (event.name === "op://completed") {
+        setFinding(null);
+        setFindProgress(null);
+        setFindDetail(event.payload.detail);
+        if (event.payload.status === "completed") {
+          markChecked(s.scanId);
+          refresh(s.scanId).catch((e: unknown) => setError(toAppError(e)));
+        }
+        queueMicrotask(() => stop());
+      }
+    });
+    stopTracking.current = () => stop();
+  }, [refresh, setError]);
+
+  // The backend joins a check already running for this scan instead of starting another.
   const find = useCallback(async (s: ScanSummary) => {
     setError(null);
     setFindDetail(null);
     try {
       const { operationId } = await api.duplicatesFind({ scanId: s.scanId });
-      setFinding(operationId);
-      let stop = () => {};
-      stop = track(operationId, (event) => {
-        if (event.name === "op://progress") setFindProgress(event.payload);
-        if (event.name === "op://completed") {
-          setFinding(null);
-          setFindProgress(null);
-          setFindDetail(event.payload.detail);
-          if (event.payload.status === "completed") {
-            markChecked(s.scanId);
-            refresh(s.scanId).catch((e: unknown) => setError(toAppError(e)));
-          }
-          queueMicrotask(() => stop());
-        }
-      });
+      if (mounted.current) follow(s, operationId);
     } catch (e) {
       setError(toAppError(e));
     }
-  }, [refresh, setError]);
+  }, [follow, setError]);
 
   useEffect(() => {
     let active = true;
@@ -124,12 +142,19 @@ export function LiveDuplicates() {
       setScan(summary);
       setDefaultAction(settings.defaultDuplicateAction);
       if (!summary) return;
-      const checked = await refresh(summary.scanId);
-      if (active && !checked) void find(summary);
+      // A check may already be running (left this screen mid-check, or the
+      // automatic re-check after a rescan): follow it rather than start one.
+      const [running, checked] = await Promise.all([
+        api.duplicatesCheckStatus({ scanId: summary.scanId }).catch(() => null),
+        refresh(summary.scanId),
+      ]);
+      if (!active) return;
+      if (running) follow(summary, running.operationId, running.progress);
+      else if (!checked) void find(summary);
     }).catch((e: unknown) => { if (active) setError(toAppError(e)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [find, refresh, setError]);
+  }, [find, follow, refresh, setError]);
 
   const toggleAll = (on: boolean) => {
     if (!scan) return;
@@ -193,6 +218,9 @@ export function LiveDuplicates() {
           const count = g.fileCount;
           const kept = count - g.files.filter((f) => selected[f.id]).length;
           const files = g.files; // the suggested copy comes first
+          // Every copy has the same content: one thumbnail serves the whole group.
+          const previewable = (f: (typeof files)[number]) => ["image", "video", "document"].includes(f.fileKind) && !f.isPlaceholder && !f.isSymlink;
+          const groupThumb = files.find(previewable)?.id;
           return (
             <div className="dupg" key={g.groupId}>
               <div className="hd"><b>{files[0].name}</b><span className={`chip ${CONFIDENCE[g.confidence][0]}`}>{CONFIDENCE[g.confidence][1]}</span><span className="muted small">{g.reason} · {count} copies{count > files.length && ` (showing ${files.length})`} · {fmt(g.sizeBytes)} each · checksum {g.contentHash.slice(0, 12)}…</span><span className="flex-1"></span>{kept === 0 ? <span className="chip err">At least one copy must be kept</span> : <span className="chip ok">Keeping {kept}</span>}</div>
@@ -200,7 +228,7 @@ export function LiveDuplicates() {
                 file: { id: f.id, name: f.name, kind: f.fileKind, size: f.sizeBytes,
                   path: [scan.folderName, ...f.location].join(" › "), modifiedAt: f.modifiedAt,
                   placeholder: f.isPlaceholder, symlink: f.isSymlink,
-                  thumbnailId: ["image", "video", "document"].includes(f.fileKind) && !f.isPlaceholder && !f.isSymlink ? f.id : undefined },
+                  thumbnailId: previewable(f) ? groupThumb : undefined },
                 selected: !!selected[f.id], selectionDisabled: busy,
                 onSelect: (on) => { setSelected((prev) => ({ ...prev, [f.id]: on })); flow.setPlan(null); setError(null); },
                 description: f.id === g.suggestedKeepId ? <span className="chip info">oldest – suggested keep</span> : undefined,

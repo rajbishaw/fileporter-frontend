@@ -9,6 +9,8 @@ import type { Device } from "@bindings/Device";
 import type { DuplicatesPreviewRequest } from "@bindings/DuplicatesPreviewRequest";
 import type { DuplicatesListRequest } from "@bindings/DuplicatesListRequest";
 import type { DuplicatesPage } from "@bindings/DuplicatesPage";
+import type { DuplicatesCheckStatus } from "@bindings/DuplicatesCheckStatus";
+import type { DuplicatesFindRequest } from "@bindings/DuplicatesFindRequest";
 import type { DeviceRef } from "@bindings/DeviceRef";
 import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
@@ -77,6 +79,7 @@ export const api = {
   planActions: (req: PlanActionsRequest) => call<Page<PlannedAction>>("plan_actions", req),
   operationUndo: (req: IdRequest) => call<JobStarted>("operation_undo", req),
   duplicatesFind: (req: ScanRef) => call<JobStarted>("duplicates_find", req),
+  duplicatesCheckStatus: (req: DuplicatesFindRequest) => call<DuplicatesCheckStatus | null>("duplicates_check_status", req),
   duplicatesPreview: (req: DuplicatesPreviewRequest) => call<Plan>("duplicates_preview", req),
   rulesList: () => call<Rule[]>("rules_list"),
   rulesSave: (req: Rule) => call<Rule>("rules_save", req),

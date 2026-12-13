@@ -20,7 +20,7 @@ import { SuggestionsLauncher, SuggestionsPopup, SuggestionsSummary } from "../co
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
 import { dismissalKey, plannedSuggestion, reviewSuggestions, type AssistantSuggestion } from "../lib/suggestions";
 import { useApp } from "../state/AppContext";
-import { planComplete } from "./LivePlan";
+import { onlineOnlyNote, planComplete } from "./LivePlan";
 
 const DISMISSED_KEY = "fileporter.dismissedSuggestions";
 
@@ -30,7 +30,6 @@ export function LiveCategories() {
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [destination, setDestination] = useState("");
-  const [previewKind, setPreviewKind] = useState<FileKind | "">("");
   const [policy, setPolicy] = useState<ConflictPolicy>("keepBoth");
   const [plan, setPlan] = useState<Plan | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -42,6 +41,8 @@ export function LiveCategories() {
   const [previewRevision, setPreviewRevision] = useState(0);
   const [now, setNow] = useState(Date.now());
   const kind = state.liveCategory;
+  // Suggestions follow the open category: all categories when none is open.
+  const previewKind: FileKind | "" = kind ?? "";
   const [files, setFiles] = useState<FileItem[]>([]);
   const [filesLoading, setFilesLoading] = useState(!!state.liveCategory);
   const [filesError, setFilesError] = useState(false);
@@ -157,8 +158,9 @@ export function LiveCategories() {
       }).then(loadPlanActions).then((next) => {
         if (!active) return;
         setPlan(next);
-        if (selectionScan.current !== scan.scanId) {
-          selectionScan.current = scan.scanId;
+        const selectionKey = `${scan.scanId}:${previewKind}`;
+        if (selectionScan.current !== selectionKey) {
+          selectionScan.current = selectionKey;
           setSelected(new Set(next.actions.filter((action) => action.conflict?.policy !== "skip").map((action) => `organize:${action.fileId}`)));
         }
       }).catch((e: unknown) => { if (active) setError(toAppError(e)); })
@@ -192,8 +194,9 @@ export function LiveCategories() {
       return [{ ...plannedSuggestion(action, trashLabel), id: `organize:${file.id}`, fileId: file.id,
         category: "organize", sizeBytes: file.sizeBytes, dismissalKey: dismissalKey("organize", file) }];
     });
-    return [...moves, ...reviewSuggestions(scannedFiles)].filter((item) => !dismissed.has(item.dismissalKey));
-  }, [plan, scannedFiles, filesById, trashLabel, dismissed]);
+    const reviewFiles = previewKind ? scannedFiles.filter((file) => file.fileKind === previewKind) : scannedFiles;
+    return [...moves, ...reviewSuggestions(reviewFiles)].filter((item) => !dismissed.has(item.dismissalKey));
+  }, [plan, scannedFiles, filesById, trashLabel, dismissed, previewKind]);
   const pendingCount = suggestions.filter((item) => !item.disabled).length;
   const suggestedFiles = new Set(suggestions.map((item) => item.fileId));
   const reviewSelected = suggestions.some((item) => item.category !== "organize" && selected.has(item.id));
@@ -245,6 +248,11 @@ export function LiveCategories() {
   if (!scan) return error
     ? <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Could not load categories." : error.message} ({error.code})</div>
     : <div className="empty">Scan a folder before organizing files. <button className="btn" onClick={() => go("scan")}>Scan a folder</button></div>;
+  const selectCategory = (next: FileKind | null) => {
+    update((s) => { s.liveCategory = next; });
+    setFiles([]); setFilesLoading(!!next); setFilesError(false); setCursor(undefined);
+    setPlan(null); setConfirming(false);
+  };
   const allCategories: CategorySummary[] = (Object.keys(CATEGORY_LABELS) as FileKind[]).map((categoryKind) =>
     categories.find((category) => category.kind === categoryKind) ?? { kind: categoryKind, fileCount: 0, totalBytes: 0 },
   );
@@ -263,7 +271,7 @@ export function LiveCategories() {
             </select>
           </label>
           <label className="category-field" htmlFor="organize-kind"><span>File category</span>
-            <select id="organize-kind" value={previewKind} disabled={busy || !!operationId} onChange={(e) => { setPreviewKind(e.target.value as FileKind | ""); setPlan(null); }}>
+            <select id="organize-kind" value={previewKind} disabled={busy || !!operationId} onChange={(e) => selectCategory((e.target.value || null) as FileKind | null)}>
               <option value="">All categories</option>
               {categories.map((category) => <option key={category.kind} value={category.kind}>{CATEGORY_LABELS[category.kind]}</option>)}
             </select>
@@ -279,7 +287,7 @@ export function LiveCategories() {
       <CategoryBrowser
         categories={allCategories}
         kind={kind}
-        onKindChange={(next) => { update((s) => { s.liveCategory = next; }); setFiles([]); setFilesLoading(!!next); setFilesError(false); setCursor(undefined); }}
+        onKindChange={selectCategory}
         files={files.map((file) => ({
           id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
           path: displayPath(file.path), createdAt: file.createdAt, modifiedAt: file.modifiedAt,
@@ -297,6 +305,7 @@ export function LiveCategories() {
       <SuggestionsLauncher count={pendingCount} visible={!!operationId || !!result || !!error} onOpen={() => setSuggestionsOpen(true)} />
       {suggestionsOpen && <SuggestionsPopup onClose={() => { setConfirming(false); setSuggestionsOpen(false); }} dismissDisabled={busy}>
       <div className="suggestions-popup-body">
+        <p className="small muted" data-testid="suggestions-scope">{previewKind ? `Suggestions for ${CATEGORY_LABELS[previewKind]} only.` : "Suggestions for all categories."}</p>
         {(previewLoading || scannedFilesLoading) && <p role="status">Finding suggestions…</p>}
         {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
           {result.status}: {result.detail} {result.error && `${result.error.message} (${result.error.code})`}
@@ -309,6 +318,7 @@ export function LiveCategories() {
           bytes={scannedFiles.filter((file) => suggestedFiles.has(file.id)).reduce((total, file) => total + file.sizeBytes, 0)} />
         {plan && !completePreview && <div className="banner err">The preview did not load completely, so it can’t be applied. Preview again.</div>}
         {plan && !scannedFilesLoading && !matchedPreview && <div className="banner err">Some previewed files are missing from the scan results. Refresh the scan before applying.</div>}
+        {!!plan?.skippedOnlineOnly && <p className="small">{onlineOnlyNote(plan.skippedOnlineOnly)}</p>}
         {plan && expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={preview}>Preview again</button></div>}
         <div hidden={confirming}><AssistantSuggestions suggestions={suggestions} selected={selected} disabled={busy || !!operationId}
           revision={`${scan.scanId}:${filesRevision}`} files={new Map(scannedFiles.map((file) => [file.id, {
