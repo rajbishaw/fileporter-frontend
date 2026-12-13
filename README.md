@@ -5,7 +5,7 @@ Built with **Tauri 2**, **React**, **TypeScript** and **Tailwind CSS**.
 
 The desktop UI connects to the separate `../fileporter-backend` Tauri application. Every screen
 except the future Insights tabs uses the backend: overview, scanning, categories, duplicates, folder rules,
-history and undo, settings, devices and sharing (backend contract 0.6.0).
+history and undo, settings, devices and sharing (backend contract 0.7.0).
 The browser-only prototype continues to use sample data.
 Sharing and the other live workflows still need end-to-end desktop verification.
 
@@ -13,7 +13,7 @@ Sharing and the other live workflows still need end-to-end desktop verification.
 
 Clone the frontend and backend as sibling directories. The frontend imports generated types from the
 backend's `bindings/` directory, so the backend checkout is required even for the frontend build.
-This UI needs backend contract 0.6.0 (`develop` branch or later):
+This UI needs backend contract 0.7.0 (`develop` branch or later):
 
 ```bash
 git clone https://github.com/rajbishaw/fileporter-frontend.git fileporter-frontend

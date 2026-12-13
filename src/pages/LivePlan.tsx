@@ -120,6 +120,8 @@ function verb(plan: Plan, trashLabel: string) {
   const files = n === 1 ? "file" : "files";
   switch (plan.actions[0]?.action) {
     case "trash": return { what: `will move to ${trashLabel}`, button: `Move ${n} to ${trashLabel}` };
+    case "trashFolder": return { what: `will move to ${trashLabel} (whole folders)`, button: `Move ${n} ${n === 1 ? "folder" : "folders"} to ${trashLabel}` };
+    case "archive": return { what: `will be zipped, then the originals move to ${trashLabel}`, button: `Archive ${n} ${files}` };
     case "copy": return { what: "will be copied", button: `Copy ${n} ${files}` };
     case "rename": return { what: "will be renamed", button: `Rename ${n} ${files}` };
     default: return { what: "will be moved", button: `Move ${n} ${files}` };
@@ -176,7 +178,7 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
           const kind = inferFileKind(a.name);
           return {
             file: { id: a.actionId, name: a.name, kind, size: a.sizeBytes,
-              path: `${show(a.from)}${a.action === "trash" ? ` → ${trashLabel}` : a.to ? ` → ${show(a.to)}` : ""}`,
+              path: `${show(a.from)}${(a.action === "trash" || a.action === "trashFolder") ? ` → ${trashLabel}` : a.to ? ` → ${show(a.to)}` : ""}`,
               thumbnailId: ["image", "video", "document"].includes(kind) ? a.fileId : undefined },
             description: <>{a.action}{a.conflict && <> · Conflict: {a.conflict.policy}{a.conflict.resolvedName && ` → ${a.conflict.resolvedName}`}</>}</>,
           };
