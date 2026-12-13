@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export const BACKEND_CONTRACT_VERSION = "0.6.0";
+export const BACKEND_CONTRACT_VERSION = "0.7.0";
 
 let startup: ReturnType<typeof loadBackend> | undefined;
 
