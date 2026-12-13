@@ -131,7 +131,7 @@ export function CategoryBrowser({ categories, kind, onKindChange, files, loading
               <button type="button" className="btn" disabled={revealBusy} onClick={() => { void reveal(); }}>
                 <FolderOpen size={16} aria-hidden="true" /> Show in {managerLabel}
               </button>
-            ) : <p className="small muted">File location is unavailable in the browser prototype.</p>}
+            ) : <p className="small muted">File location is unavailable.</p>}
           </div>
         </div>
       ) : loading ? <p role="status">Loading files…</p> : files.length ? (

@@ -8,7 +8,7 @@ export async function loadPlanActions(plan: Plan): Promise<Plan> {
     (cursor) => api.planActions({ planId: plan.planId, cursor, limit: 500 }),
   );
   if (actions.length !== plan.actionCount) {
-    throw new Error("The backend returned an incomplete preview. Please try again.");
+    throw new Error("The preview did not load completely. Please try again.");
   }
   return { ...plan, actions };
 }

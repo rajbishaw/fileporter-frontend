@@ -1,20 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ComponentType } from "react";
 import { bootstrapBackend } from "./backend/bootstrap";
 import { isDesktop } from "./backend/call";
-import { ModalHost } from "./components/ModalHost";
-import { PageHeader, SpecPanel } from "./components/PageChrome";
+import { PageHeader } from "./components/PageChrome";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
-import { TopBar } from "./components/TopBar";
 import { UnsavedSettingsDialog } from "./components/UnsavedSettingsDialog";
 import { SharingOverlays } from "./components/SharingOverlays";
-import { FutureChip } from "./components/ui";
-import { WindowChrome } from "./components/WindowChrome";
-import { SAMPLE_DUPLICATES, SAMPLE_RULES, SHOW_FUTURE } from "./config";
 import { applyTheme } from "./data/themes";
 import { saveSidebar } from "./lib/sidebarPrefs";
-import { saveViewMode } from "./lib/viewMode";
-import { PAGES } from "./pages";
 import { LiveOverview } from "./pages/LiveOverview";
 import { LiveHistory } from "./pages/LiveHistory";
 import { LiveCategories } from "./pages/LiveCategories";
@@ -27,86 +20,45 @@ import { LiveDuplicates } from "./pages/LiveDuplicates";
 import { LiveRules } from "./pages/LiveRules";
 import { AppProvider, useApp } from "./state/AppContext";
 import { SharingProvider } from "./state/SharingContext";
+import type { PageKey } from "./types";
 
 function PageContent() {
   const { state } = useApp();
   const settingsOpened = useRef(false);
   if (state.page === "settings") settingsOpened.current = true;
+  const Body = LIVE[state.page];
   return (
     <>
-      {state.page !== "settings" && !(isDesktop() && state.page === "categories") && <ActivePageContent />}
-      {isDesktop() && <div hidden={state.page !== "categories"}><LiveCategories /></div>}
+      {state.page !== "settings" && state.page !== "categories" && Body && (
+        <div key={state.page} className="page-transition"><Body /></div>
+      )}
+      {/* Categories and Settings stay mounted so their state survives navigation. */}
+      <div hidden={state.page !== "categories"}><LiveCategories /></div>
       {settingsOpened.current && (
         <div className="page-transition" hidden={state.page !== "settings"}>
-          {isDesktop() ? <LiveSettings /> : <SettingsBody />}
+          <LiveSettings />
         </div>
       )}
     </>
   );
 }
 
-function SettingsBody() {
-  const Body = PAGES.settings.Body;
-  return <Body />;
-}
-
-function ActivePageContent() {
-  const { state, go } = useApp();
-  const page = PAGES[state.page];
-  const Body = page.Body;
-
-  if (isDesktop()) {
-    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : null;
-    return (
-      <div key={state.page} className="page-transition">
-        {LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}
-      </div>
-    );
-  }
-
-  if ((state.page === "duplicates" && !SAMPLE_DUPLICATES) || (state.page === "rules" && !SAMPLE_RULES)) {
-    return <div className="empty">This feature is not available yet.</div>;
-  }
-
-  if (!page.future || SHOW_FUTURE) {
-    return (
-      <div key={state.page} className="page-transition">
-        <Body />
-      </div>
-    );
-  }
-
-  return (
-    <div key={state.page} className="page-transition">
-      <div className="futlock">
-        <div className="futbody" aria-hidden="true" inert>
-          <Body />
-        </div>
-        <div className="futov">
-          <div className="futcard" role="status">
-            <div className="futic">🔒</div>
-            <FutureChip />
-            <h3>{page.title} is future work</h3>
-            <p>
-              {page.spec.purpose} It isn’t part of the first release yet. A preview of the planned screen is shown faded
-              behind this message.
-            </p>
-            <button className="btn pri" onClick={() => go("overview")}>
-              Back to Overview
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+const LIVE: Partial<Record<PageKey, ComponentType>> = {
+  overview: LiveOverview,
+  scan: LiveScan,
+  duplicates: LiveDuplicates,
+  rules: LiveRules,
+  history: LiveHistory,
+  devices: LiveDevices,
+  send: LiveSend,
+  transfers: LiveTransfers,
+};
 
 function Shell() {
-  const { state, update, modal, closeModal, live, requestShortcut } = useApp();
+  const { state, update, live, requestShortcut } = useApp();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isDesktop()) return;
     let active = true;
     bootstrapBackend().then(
       ({ ping, capabilities, settings }) => {
@@ -114,38 +66,33 @@ function Shell() {
         update((s) => {
           s.backend = { ping, capabilities };
           s.pathMode = settings.pathDisplayMode;
-          if (!s.platformManuallySelected) {
-            if (ping.os === "macos") s.plat = "mac";
-            else if (ping.os === "windows") s.plat = "win";
-          }
+          s.plat = ping.os === "windows" ? "win" : "mac";
         });
       },
       (error: unknown) => {
         console.error("Backend startup failed.", error);
-        if (active) update((s) => { s.backendError = "Backend startup failed. Check the application logs."; });
+        if (active) update((s) => { s.backendError = "FilePorter couldn't finish starting. Quit and open it again."; });
       },
     );
     return () => { active = false; };
   }, [update]);
 
-  useEffect(() => {
-    document.body.classList.toggle("showspec", state.showSpec);
-  }, [state.showSpec]);
-
   useEffect(() => applyTheme(state.theme), [state.theme]);
-  useEffect(() => saveViewMode(state.mode), [state.mode]);
   useEffect(() => saveSidebar(state.sidebar), [state.sidebar]);
 
   useEffect(() => {
     const el = contentRef.current;
     if (!el || state.navTick === 0) return;
     el.scrollTop = 0;
+    // A shortcut (such as Ctrl/⌘+F) may already have focused a control on the
+    // new screen; keep that focus instead of moving it to the content area.
+    const active = document.activeElement;
+    if (active && active !== el && el.contains(active)) return;
     el.focus({ preventScroll: true });
   }, [state.navTick]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && modal) closeModal();
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return;
       const key = e.key.toLowerCase();
       const target = e.target instanceof HTMLElement ? e.target : null;
@@ -169,20 +116,12 @@ function Shell() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [modal, closeModal, requestShortcut]);
+  }, [requestShortcut]);
 
   return (
-    <div className={`app-shell ${state.mode}-mode`}>
-      <TopBar />
+    <div className="app-shell normal-mode">
       <div className="stage">
         <div className="window">
-          <div
-            className="chrome-slot"
-            aria-hidden={state.mode !== "development"}
-            inert={state.mode !== "development"}
-          >
-            {state.mode === "development" && <WindowChrome />}
-          </div>
           <div className="body">
             <Sidebar />
             <main>
@@ -191,11 +130,9 @@ function Shell() {
                 <PageContent />
               </div>
             </main>
-            {!isDesktop() && state.mode === "development" && <SpecPanel />}
           </div>
-          <ModalHost />
           <UnsavedSettingsDialog />
-          {isDesktop() && <SharingOverlays />}
+          <SharingOverlays />
           <Toasts />
           <div className="sr" aria-live="polite">
             {live}
@@ -207,6 +144,10 @@ function Shell() {
 }
 
 export default function App() {
+  // FilePorter's interface only runs inside the desktop app.
+  if (!isDesktop()) {
+    return <div className="empty" role="alert">FilePorter runs as a desktop app. Open the FilePorter application to use it.</div>;
+  }
   return (
     <AppProvider>
       <SharingProvider><Shell /></SharingProvider>

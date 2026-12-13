@@ -6,7 +6,6 @@ import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { PathDisplayMode } from "@bindings/PathDisplayMode";
 import type { Settings } from "@bindings/Settings";
 import { api } from "../backend/api";
-import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
 import { SettingsActions } from "../components/SettingsActions";
 import { Kbd } from "../components/ui";
@@ -14,7 +13,7 @@ import { saveTheme } from "../data/themes";
 import { modKey } from "../lib/format";
 import { changedBackendSettings } from "../lib/settingsPrefs";
 import { useApp } from "../state/AppContext";
-import { ThemePicker } from "./Settings";
+import { ThemePicker } from "../components/ThemePicker";
 
 export function LiveSettings() {
   const { state, update, setSettingsGuard } = useApp();
@@ -83,7 +82,7 @@ export function LiveSettings() {
       setMessage({
         type: "error",
         text: backendSaved
-          ? "Backend settings were saved, but the theme could not be saved. Try again."
+          ? "Settings were saved, but the theme could not be saved. Try again."
           : error.code === "E_INTERNAL" ? "Could not save settings. Your changes are still pending." : error.message,
       });
       return false;
@@ -188,15 +187,13 @@ export function LiveSettings() {
         <button className="btn sm mt-2" disabled={busy} onClick={() => { void grant(); }}>Grant folder…</button>
       </div>
       <div className="card">
-        <b>Backend and platform</b>
+        <b>About FilePorter</b>
         {state.backend ? (
           <>
-            <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>
-            {state.backend.ping.contractVersion !== BACKEND_CONTRACT_VERSION && <p className="banner warn">Expected backend contract {BACKEND_CONTRACT_VERSION}.</p>}
-            <p className="small">File manager: {state.backend.capabilities.fileManagerLabel} · Trash: {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Unavailable"}</p>
-            <p className="small muted">Background monitoring: {state.backend.capabilities.folderMonitoring ? "Available" : "Unavailable"} · Resumable transfers: {state.backend.capabilities.resumableTransfers ? "Available" : "Unavailable"}</p>
+            <p className="small">Version {state.backend.ping.appVersion}</p>
+            <p className="small muted">Removed files go to the {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Trash"} and can be put back from History.</p>
           </>
-        ) : <p className="small muted">{state.backendError ?? "Connecting…"}</p>}
+        ) : <p className="small muted">{state.backendError ?? "Starting…"}</p>}
       </div>
       <div className="card">
         <b>Keyboard shortcuts</b>

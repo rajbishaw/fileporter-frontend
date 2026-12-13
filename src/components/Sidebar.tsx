@@ -1,11 +1,8 @@
 import { Fragment, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import logo from "../assets/logo.png";
-import { SHOW_FUTURE } from "../config";
-import { isDesktop } from "../backend/call";
-import { NAV } from "../data/mock";
+import { NAV } from "../data/nav";
 import { cx } from "../lib/cx";
-import { dupGroups } from "../lib/format";
 import { SIDEBAR, clampWidth, resolveDrag, type SidebarPrefs } from "../lib/sidebarPrefs";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
@@ -29,16 +26,9 @@ export function Sidebar() {
     });
 
   const count = (k: PageKey): ReactNode => {
-    if (isDesktop()) {
-      if (k === "scan") return state.liveScan.summary?.filesScanned || "";
-      if (k === "transfers") return incoming.length || "";
-      if (k === "devices") return devices.filter((device) => device.state === "new").length || "";
-      return "";
-    }
-    if (k === "duplicates") return dupGroups(state.files).length || "";
-    if (k === "scan" && state.files.length) return state.files.length;
-    if (k === "transfers" && state.incoming) return <b>1</b>;
-    if (k === "devices") return state.devices.filter((d) => d.state === "new").length || "";
+    if (k === "scan") return state.liveScan.summary?.filesScanned || "";
+    if (k === "transfers") return incoming.length || "";
+    if (k === "devices") return devices.filter((device) => device.state === "new").length || "";
     return "";
   };
 
@@ -86,7 +76,7 @@ export function Sidebar() {
       <nav className="side" id="sidebar-nav" aria-label="Main navigation">
         <div className="brand">
           <img className="logo" src={logo} alt="" />
-          <span className="bt">FilePorter <span className="brand-version">0.0.1</span></span>
+          <span className="bt">FilePorter{state.backend && <span className="brand-version">{state.backend.ping.appVersion}</span>}</span>
         </div>
         {NAV.map(({ icon: GroupIcon, ...s }) => (
           <Fragment key={s.g}>
@@ -95,17 +85,15 @@ export function Sidebar() {
                 <GroupIcon {...HEADING_ICON} />
                 {s.g}
               </span>
-              {s.future && <span className="chip future text-[9.5px]">Future</span>}
             </div>
             {s.items.map(([k, Icon, label]) => {
               const c = count(k);
               const on = state.page === k;
-              const locked = s.future && !SHOW_FUTURE;
-              const tip = [collapsed && label, locked && "Future release"].filter(Boolean).join(" · ");
+              const tip = collapsed ? label : "";
               return (
                 <button
                   key={k}
-                  className={cx("nav", on && "on", locked && "fut")}
+                  className={cx("nav", on && "on")}
                   title={tip || undefined}
                   aria-current={on ? "page" : undefined}
                   onClick={() => go(k)}

@@ -169,7 +169,7 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
     <div className="card mt-3">
       <h3 ref={heading} tabIndex={plan.kind === "duplicates" ? -1 : undefined}>Preview: {plan.title}</h3>
       <p>{plan.actionCount} {plan.actionCount === 1 ? "file" : "files"} ({fmt(plan.totalBytes)}) {w.what}{plan.conflictCount ? ` · ${plan.conflictCount} name conflicts` : ""}. Nothing has changed yet.</p>
-      {!complete && <div className="banner err">The backend returned an incomplete preview. Applying is disabled.</div>}
+      {!complete && <div className="banner err">The preview did not load completely, so it can’t be applied. Preview again.</div>}
       {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button></div>}
       {!plan.actionCount && <p>No files match. Nothing would change.</p>}
       {plan.kind === "duplicates" && <><p className="small">Review the files below, then confirm to make the changes.</p>{controls}</>}

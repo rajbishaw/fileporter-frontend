@@ -6,27 +6,10 @@ import type { AppError } from "@bindings/AppError";
 import type { ScanProgress } from "@bindings/ScanProgress";
 import type { ScanSummary } from "@bindings/ScanSummary";
 import type { FileKind } from "@bindings/FileKind";
-import { isDesktop } from "../backend/call";
-import { INITIAL_DEVICES, INITIAL_HISTORY, INITIAL_RULES, INITIAL_TRANSFERS } from "../data/mock";
 import { loadTheme, type ThemeId } from "../data/themes";
 import { formatPath } from "../lib/format";
-import { loadPreviewSettings } from "../lib/settingsPrefs";
 import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
-import { loadViewMode, type ViewMode } from "../lib/viewMode";
-import type {
-  Device,
-  FileItem,
-  FileType,
-  HistoryEntry,
-  Incoming,
-  PageKey,
-  PathMode,
-  Platform,
-  Rule,
-  ScanState,
-  SendState,
-  Transfer,
-} from "../types";
+import type { PageKey, PathMode, Platform } from "../types";
 
 export type SortKey = "name" | "t" | "size" | "mod";
 export type AppShortcut = "pickFolder" | "searchFiles" | "undoLatest";
@@ -53,48 +36,13 @@ export interface AppState {
     skipped: number;
   };
   plat: Platform;
-  platformManuallySelected: boolean;
   page: PageKey;
   /** Bumped on every navigation so the content pane can reset scroll and focus. */
   navTick: number;
   pathMode: PathMode;
   theme: ThemeId;
-  mode: ViewMode;
   sidebar: SidebarPrefs;
-  showSpec: boolean;
-  scan: { state: ScanState; folder: string | null; pct: number };
-  files: FileItem[];
-  filter: FileType | "all";
-  q: string;
-  sort: { k: SortKey; d: 1 | -1 };
-  /** Per-page state forced from the "Preview state" switcher. */
-  states: Partial<Record<PageKey, string>>;
-  dupSel: Record<number, boolean>;
-  history: HistoryEntry[];
-  rules: Rule[];
-  devices: Device[];
-  selDevice: string | null;
-  send: SendState;
-  transfers: Transfer[];
-  incoming: Incoming | null;
-  selCat: FileType | null;
   liveCategory: FileKind | null;
-  expandedHistory: string | null;
-  removedDuplicates: FileItem[] | null;
-  docQuery: string;
-  op: { title: string; n: number; p: number; done: number | null } | null;
-}
-
-export const initialSend = (): SendState => ({ step: 1, items: [], device: null, pct: 0 });
-
-function initialPathMode(): PathMode {
-  if (isDesktop()) return "friendly";
-  try {
-    return loadPreviewSettings().pathMode;
-  } catch (error) {
-    console.error("Could not load preview settings.", error);
-    return "friendly";
-  }
 }
 
 const initialState: AppState = {
@@ -103,52 +51,13 @@ const initialState: AppState = {
   shortcutRequest: null,
   liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0 },
   plat: "mac",
-  platformManuallySelected: false,
   page: "overview",
   navTick: 0,
-  pathMode: initialPathMode(),
+  pathMode: "friendly",
   theme: loadTheme(),
-  mode: loadViewMode(),
   sidebar: loadSidebar(),
-  showSpec: true,
-  scan: { state: "idle", folder: null, pct: 0 },
-  files: [],
-  filter: "all",
-  q: "",
-  sort: { k: "name", d: 1 },
-  states: {},
-  dupSel: {},
-  history: isDesktop() ? [] : INITIAL_HISTORY,
-  rules: isDesktop() ? [] : INITIAL_RULES,
-  devices: isDesktop() ? [] : INITIAL_DEVICES,
-  selDevice: null,
-  send: initialSend(),
-  transfers: isDesktop() ? [] : INITIAL_TRANSFERS,
-  incoming: null,
-  selCat: null,
   liveCategory: null,
-  expandedHistory: null,
-  removedDuplicates: null,
-  docQuery: "revenue",
-  op: null,
 };
-
-export type ModalSpec =
-  | { type: "pickFolder" }
-  | { type: "permission"; folder: string }
-  | { type: "operation" }
-  | { type: "confirmReplace"; onConfirm: () => void }
-  | { type: "undo"; id: string }
-  | { type: "keepOneCopy" }
-  | { type: "duplicatesConfirm"; mode: "trash" | "folder" }
-  | { type: "ruleEdit"; id?: number }
-  | { type: "rulePreview"; id: number }
-  | { type: "ruleNoMatch"; name: string }
-  | { type: "pair"; id: string; code: string }
-  | { type: "forget"; id: string }
-  | { type: "incomingPair" }
-  | { type: "cancelTransfer" }
-  | { type: "incomingConflict" };
 
 export interface ToastItem {
   id: number;
@@ -161,13 +70,7 @@ interface AppContextValue {
   state: AppState;
   update: (recipe: (draft: Draft<AppState>) => void) => void;
   go: (page: PageKey) => void;
-  setPreviewState: (page: PageKey, key: string) => void;
   pathOf: (dir: string[], name: string) => string;
-  modal: ModalSpec | null;
-  /** Changes every time a dialog is opened, so the dialog remounts with fresh local state. */
-  modalKey: number;
-  openModal: (spec: ModalSpec) => void;
-  closeModal: () => void;
   toasts: ToastItem[];
   toast: (msg: string, action?: string, fn?: () => void, ms?: number) => void;
   dismissToast: (id: number) => void;
@@ -187,8 +90,6 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(initialState);
-  const [modalState, setModalState] = useState<{ spec: ModalSpec; key: number } | null>(null);
-  const modalKey = useRef(0);
   const shortcutId = useRef(0);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -214,10 +115,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     update((s) => {
       s.page = intent.page;
       s.navTick++;
-      if (shortcut && id !== undefined) {
-        delete s.states[intent.page];
-        s.shortcutRequest = { id, action: shortcut };
-      }
+      if (shortcut && id !== undefined) s.shortcutRequest = { id, action: shortcut };
     });
   }, [update]);
 
@@ -310,18 +208,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [update]);
 
-  const setPreviewState = useCallback(
-    (page: PageKey, key: string) =>
-      update((s) => {
-        if (key === "live") delete s.states[page];
-        else s.states[page] = key;
-      }),
-    [update],
-  );
-
-  const openModal = useCallback((spec: ModalSpec) => setModalState({ spec, key: ++modalKey.current }), []);
-  const closeModal = useCallback(() => setModalState(null), []);
-
   const pathOf = useCallback(
     (dir: string[], name: string) => formatPath(state.plat, state.pathMode, dir, name),
     [state.plat, state.pathMode],
@@ -332,12 +218,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       update,
       go,
-      setPreviewState,
       pathOf,
-      modal: modalState?.spec ?? null,
-      modalKey: modalState?.key ?? 0,
-      openModal,
-      closeModal,
       toasts,
       toast,
       dismissToast,
@@ -352,7 +233,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       leaveError,
       resolveSettingsNavigation,
     }),
-    [state, update, go, setPreviewState, pathOf, modalState, openModal, closeModal, toasts, toast, dismissToast, live, requestShortcut, consumeShortcut, setSettingsGuard, pendingNavigation, leaveBusy, settingsBusy, leaveError, resolveSettingsNavigation],
+    [state, update, go, pathOf, toasts, toast, dismissToast, live, requestShortcut, consumeShortcut, setSettingsGuard, pendingNavigation, leaveBusy, settingsBusy, leaveError, resolveSettingsNavigation],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

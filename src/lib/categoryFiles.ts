@@ -1,5 +1,4 @@
 import type { FileKind } from "@bindings/FileKind";
-import type { FileType } from "../types";
 
 export const CATEGORY_LABELS: Record<FileKind, string> = {
   document: "Documents",
@@ -23,10 +22,6 @@ export interface BrowseFile {
   symlink?: boolean;
   thumbnailId?: string;
 }
-
-export const PROTOTYPE_FILE_KINDS: Record<FileType, FileKind> = {
-  doc: "document", img: "image", vid: "video", aud: "audio", zip: "archive", code: "code", other: "other",
-};
 
 export function inferFileKind(name: string): FileKind {
   const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() : "";

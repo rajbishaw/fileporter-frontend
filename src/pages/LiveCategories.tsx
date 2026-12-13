@@ -307,7 +307,7 @@ export function LiveCategories() {
         {!previewLoading && !plan && !operationId && <p role="status">Organization suggestions are unavailable. <button className="btn sm" onClick={preview}>Try again</button></p>}
         <SuggestionsSummary count={suggestedFiles.size}
           bytes={scannedFiles.filter((file) => suggestedFiles.has(file.id)).reduce((total, file) => total + file.sizeBytes, 0)} />
-        {plan && !completePreview && <div className="banner err">The backend returned an incomplete preview. Applying is disabled.</div>}
+        {plan && !completePreview && <div className="banner err">The preview did not load completely, so it can’t be applied. Preview again.</div>}
         {plan && !scannedFilesLoading && !matchedPreview && <div className="banner err">Some previewed files are missing from the scan results. Refresh the scan before applying.</div>}
         {plan && expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={preview}>Preview again</button></div>}
         <div hidden={confirming}><AssistantSuggestions suggestions={suggestions} selected={selected} disabled={busy || !!operationId}

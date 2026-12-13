@@ -83,13 +83,13 @@ export function LiveOverview() {
           action={<button className="btn sm pri" onClick={() => go("scan")}>{s ? "Browse files" : "Scan a folder"}</button>} />
         <DashboardCard title="Duplicate groups" value={d && d.groupCount > 0 ? d.groupCount.toLocaleString() : "—"}
           description={dupes.error ? <Failed e={dupes.error} /> : !s ? "Scan a folder first" : d && d.groupCount > 0 ? `${fmt(recoverableBytes)} you could free · ${duplicateFileCount.toLocaleString()} files` : "Not checked yet, or none found"}
-          action={<button className="btn sm" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>} />
+          action={<button className="btn sm pri" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>} />
         <DashboardCard title="Paired computers" value={devices.error ? "—" : paired.length}
           description={devices.error ? <Failed e={devices.error} /> : paired.length ? `${online} online now · ${paired.map((p) => p.name).join(", ")}` : "None paired yet"}
           action={<button className="btn sm pri" onClick={() => go("devices")}>Nearby devices</button>} />
         <DashboardCard title="Last transfer" value={last ? (last.direction === "sent" ? "Sent" : "Received") : "—"}
           description={transfers.error ? <Failed e={transfers.error} /> : last ? `${last.fileCount} ${last.fileCount === 1 ? "file" : "files"} · ${fmt(last.totalBytes)} · ${last.state}` : "No transfers yet"}
-          action={<button className="btn sm" onClick={() => go("send")}>Send files</button>} />
+          action={<button className="btn sm pri" onClick={() => go("send")}>Send files</button>} />
       </div>
 
       <div className="grid g2 mt-4">
@@ -102,7 +102,7 @@ export function LiveOverview() {
                 <b className="flex-1">{entry.title}</b><span className="small muted">{entry.status} · {entry.detail}</span>
               </div>
             )) : !history.error && <p className="small muted">No operations yet.</p>}
-            <button className="btn sm mt-2" onClick={() => go("history")}>View history</button>
+            <button className="btn sm pri mt-2" onClick={() => go("history")}>View history</button>
           </div>
         </div>
         <div>
@@ -115,7 +115,7 @@ export function LiveOverview() {
                 <span className="small muted">{entry.direction === "sent" ? "to" : "from"} {entry.deviceName} · {entry.state}</span>
               </div>
             )) : !transfers.error && <p className="small muted">No transfers yet.</p>}
-            <button className="btn sm mt-2" onClick={() => go("transfers")}>View transfers</button>
+            <button className="btn sm pri mt-2" onClick={() => go("transfers")}>View transfers</button>
           </div>
         </div>
       </div>
