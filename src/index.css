@@ -1225,3 +1225,7 @@ button.xfer-name:hover{text-decoration:underline;text-underline-offset:3px}
 .nd-confirm b{color:var(--ink)}
 @container content (max-width:860px){.nd-top{grid-template-columns:minmax(0,1fr)}.nd-discovery{min-height:0}}
 @media (prefers-reduced-motion:reduce){.nd-radar i,.nd-status.on:before,.nd-spin,.nd-empty,.nd-card,.nd-details dl,.nd-confirm{animation:none}.nd-radar i{opacity:.5;transform:scale(.7)}.nd-tip:after,.nd-card{transition:none}}
+
+/* Suggestions: category tag in a fixed right-hand column */
+.suggestion-kind-slot{display:flex;flex:none;justify-content:flex-end;align-items:center;align-self:center;width:84px;padding-right:10px}
+.suggestion-kind-slot .suggestion-kind-chip{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

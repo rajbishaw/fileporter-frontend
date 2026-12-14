@@ -57,7 +57,6 @@ function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, on
       <div className="suggestion-item-heading">
         <strong title={item.name}>{item.name}</strong>
         {showType && <span className={`suggestion-type type-${item.category}`}><TypeIcon size={11} strokeWidth={2.2} aria-hidden="true" />{type.label}</span>}
-        {showKind && <span className={`suggestion-kind-chip kind-${item.file.kind}`}>{CATEGORY_LABELS[item.file.kind]}</span>}
       </div>
       <div className="suggestion-detail" title={item.explanation}>{detail}</div>
       <div className="suggestion-info">{item.location}{item.category !== "organize" && <> · {fmt(item.file.size)}</>}</div>
@@ -69,6 +68,7 @@ function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, on
       {onDismiss && <button type="button" className="suggestion-icon-btn" disabled={disabled || leaving} onClick={dismiss}
         aria-label={`Not now: ${item.name}`} title="Not now"><X size={14} aria-hidden="true" /></button>}
     </div>
+    {showKind && <span className="suggestion-kind-slot"><span className={`suggestion-kind-chip kind-${item.file.kind}`}>{CATEGORY_LABELS[item.file.kind]}</span></span>}
   </div>;
 }
 
