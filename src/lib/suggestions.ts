@@ -1,3 +1,4 @@
+import type { ActionKind } from "@bindings/ActionKind";
 import type { PlannedAction } from "@bindings/PlannedAction";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { FileItem } from "@bindings/FileItem";
@@ -90,15 +91,17 @@ export function conflictWarning(policy: ConflictPolicy, trashLabel: string, reso
 
 export function plannedSuggestion(action: PlannedAction, trashLabel: string): Suggestion {
   const parts = action.to?.split(/[\\/]/).filter(Boolean) ?? [];
-  const destination = action.action === "trash" ? trashLabel : parts[parts.length - 2] ?? "Unavailable";
+  const destination = action.action === "trash" || action.action === "trashFolder" ? trashLabel : parts[parts.length - 2] ?? "Unavailable";
   const newName = parts[parts.length - 1];
   const skipped = action.conflict?.policy === "skip";
-  const labels = { move: "Move", copy: "Copy", rename: "Rename", trash: "Move to trash" };
-  const explanations = {
+  const labels: Record<ActionKind, string> = { move: "Move", copy: "Copy", rename: "Rename", trash: "Move to trash", trashFolder: "Move folder to trash", archive: "Archive" };
+  const explanations: Record<ActionKind, string> = {
     move: `Move this file into the ${destination} folder.`,
     copy: `Copy this file into the ${destination} folder.`,
     rename: newName ? `Rename this file to “${newName}”.` : "Rename this file.",
     trash: `Move this file to ${trashLabel}.`,
+    trashFolder: `Move this folder to ${trashLabel}.`,
+    archive: newName ? `Add this file to “${newName}”, then move the original to ${trashLabel}.` : `Archive this file, then move the original to ${trashLabel}.`,
   };
   return {
     id: action.actionId,

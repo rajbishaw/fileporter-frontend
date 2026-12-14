@@ -1,10 +1,12 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DeviceEvent } from "@bindings/DeviceEvent";
 import type { DeviceLost } from "@bindings/DeviceLost";
+import type { FolderChanged } from "@bindings/FolderChanged";
 import type { OpCompleted } from "@bindings/OpCompleted";
 import type { OpProgress } from "@bindings/OpProgress";
 import type { PairIncoming } from "@bindings/PairIncoming";
 import type { PairResult } from "@bindings/PairResult";
+import type { RuleSuggested } from "@bindings/RuleSuggested";
 import type { ScanCompleted } from "@bindings/ScanCompleted";
 import type { ScanProgress } from "@bindings/ScanProgress";
 import type { TransferConflict } from "@bindings/TransferConflict";
@@ -27,6 +29,8 @@ export interface EventPayloads {
   "device://found": DeviceEvent;
   "device://updated": DeviceEvent;
   "device://lost": DeviceLost;
+  "folder://changed": FolderChanged;
+  "rule://suggested": RuleSuggested;
 }
 
 export type BackendEvent = {
@@ -37,7 +41,7 @@ type Handler = (event: BackendEvent) => void;
 const names: (keyof EventPayloads)[] = [
   "scan://progress", "scan://completed", "op://progress", "op://completed",
   "transfer://state", "transfer://progress", "transfer://conflict", "transfer://incoming",
-  "pair://result", "pair://incoming", "device://found", "device://updated", "device://lost",
+  "pair://result", "pair://incoming", "device://found", "device://updated", "device://lost", "folder://changed", "rule://suggested",
 ];
 const handlers = new Map<string, Set<Handler>>();
 const globals = new Set<Handler>();

@@ -48,6 +48,29 @@ import type { TransferRef } from "@bindings/TransferRef";
 import type { TransferStarted } from "@bindings/TransferStarted";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import type { TransfersListRequest } from "@bindings/TransfersListRequest";
+import type { CleanupPreviewRequest } from "@bindings/CleanupPreviewRequest";
+import type { DeviceSelf } from "@bindings/DeviceSelf";
+import type { DismissalsChanged } from "@bindings/DismissalsChanged";
+import type { DuplicateGroupRef } from "@bindings/DuplicateGroupRef";
+import type { DuplicatesFindRequest } from "@bindings/DuplicatesFindRequest";
+import type { FolderDuplicatesListRequest } from "@bindings/FolderDuplicatesListRequest";
+import type { FolderDuplicatesPage } from "@bindings/FolderDuplicatesPage";
+import type { FolderPathsRequest } from "@bindings/FolderPathsRequest";
+import type { HistoryItemRef } from "@bindings/HistoryItemRef";
+import type { HistoryPruneRequest } from "@bindings/HistoryPruneRequest";
+import type { HistoryPruneResult } from "@bindings/HistoryPruneResult";
+import type { OverviewSummary } from "@bindings/OverviewSummary";
+import type { RegenerableFolders } from "@bindings/RegenerableFolders";
+import type { RulesReorderRequest } from "@bindings/RulesReorderRequest";
+import type { RuleSuggestion } from "@bindings/RuleSuggestion";
+import type { SuggestionIdsRequest } from "@bindings/SuggestionIdsRequest";
+import type { SuggestionsListRequest } from "@bindings/SuggestionsListRequest";
+import type { SuggestionsPage } from "@bindings/SuggestionsPage";
+import type { SuggestionsRestoreRequest } from "@bindings/SuggestionsRestoreRequest";
+import type { TransferItem } from "@bindings/TransferItem";
+import type { TransferItemRef } from "@bindings/TransferItemRef";
+import type { TransferItemsRequest } from "@bindings/TransferItemsRequest";
+import type { UndoRequest } from "@bindings/UndoRequest";
 import { call } from "./call";
 
 export const api = {
@@ -75,8 +98,8 @@ export const api = {
   operationDetail: (req: OperationDetailRequest) => call<OperationDetail>("operation_detail", req),
   duplicatesList: (req: DuplicatesListRequest) => call<DuplicatesPage>("duplicates_list", req),
   planActions: (req: PlanActionsRequest) => call<Page<PlannedAction>>("plan_actions", req),
-  operationUndo: (req: IdRequest) => call<JobStarted>("operation_undo", req),
-  duplicatesFind: (req: ScanRef) => call<JobStarted>("duplicates_find", req),
+  operationUndo: (req: UndoRequest) => call<JobStarted>("operation_undo", req),
+  duplicatesFind: (req: DuplicatesFindRequest) => call<JobStarted>("duplicates_find", req),
   duplicatesPreview: (req: DuplicatesPreviewRequest) => call<Plan>("duplicates_preview", req),
   rulesList: () => call<Rule[]>("rules_list"),
   rulesSave: (req: Rule) => call<Rule>("rules_save", req),
@@ -98,4 +121,23 @@ export const api = {
   transferDecline: (req: TransferRef) => call<null>("transfer_decline", req),
   transferResolveConflict: (req: ResolveConflictRequest) => call<null>("transfer_resolve_conflict", req),
   transfersList: (req?: TransfersListRequest) => call<Page<TransferSummary>>("transfers_list", req),
+  overviewSummary: () => call<OverviewSummary>("overview_summary"),
+  historyPrune: (req: HistoryPruneRequest) => call<HistoryPruneResult>("history_prune", req),
+  historyItemThumbnail: (req: HistoryItemRef) => call<string | null>("history_item_thumbnail", req),
+  duplicatesKeepGroup: (req: DuplicateGroupRef) => call<null>("duplicates_keep_group", req),
+  duplicatesUnkeepGroup: (req: DuplicateGroupRef) => call<null>("duplicates_unkeep_group", req),
+  regenerableFoldersList: (req: ScanRef) => call<RegenerableFolders>("regenerable_folders_list", req),
+  regenerableFoldersPreview: (req: FolderPathsRequest) => call<Plan>("regenerable_folders_preview", req),
+  folderDuplicatesList: (req: FolderDuplicatesListRequest) => call<FolderDuplicatesPage>("folder_duplicates_list", req),
+  folderDuplicatesPreview: (req: FolderPathsRequest) => call<Plan>("folder_duplicates_preview", req),
+  rulesReorder: (req: RulesReorderRequest) => call<Rule[]>("rules_reorder", req),
+  rulesSuggestions: () => call<RuleSuggestion[]>("rules_suggestions"),
+  suggestionsList: (req: SuggestionsListRequest) => call<SuggestionsPage>("suggestions_list", req),
+  suggestionsDismiss: (req: SuggestionIdsRequest) => call<DismissalsChanged>("suggestions_dismiss", req),
+  suggestionsRestore: (req: SuggestionsRestoreRequest) => call<DismissalsChanged>("suggestions_restore", req),
+  cleanupPreview: (req: CleanupPreviewRequest) => call<Plan>("cleanup_preview", req),
+  deviceSelf: () => call<DeviceSelf>("device_self"),
+  transferResume: (req: TransferRef) => call<null>("transfer_resume", req),
+  transferItems: (req: TransferItemsRequest) => call<Page<TransferItem>>("transfer_items", req),
+  transferItemThumbnail: (req: TransferItemRef) => call<string | null>("transfer_item_thumbnail", req),
 };

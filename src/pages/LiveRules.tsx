@@ -66,7 +66,7 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
     const conditions = [condition, ...(rule?.conditions.slice(1) ?? [])];
     setSaving(true);
     try {
-      await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, conditions, action: nextAction });
+      await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, match: rule?.match ?? "all", conditions, action: nextAction, trigger: rule?.trigger ?? { type: "manual" }, order: rule?.order ?? 0 });
       onSaved();
     } catch (e) {
       setError(toAppError(e));
