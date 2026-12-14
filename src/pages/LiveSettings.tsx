@@ -61,6 +61,13 @@ export function LiveSettings() {
   const updates = useUpdateCheck();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const [upToDate, setUpToDate] = useState(false);
+  // "You're on the latest version" fades out after 10 seconds.
+  useEffect(() => {
+    if (!upToDate) return;
+    const timer = window.setTimeout(() => setUpToDate(false), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [upToDate]);
   const [installing, setInstalling] = useState(false);
   const [section, setSection] = useState<Section>("general");
   const dirty = Object.keys(patch).length > 0 || theme !== savedTheme;
@@ -189,14 +196,15 @@ export function LiveSettings() {
     setUpdateNote(null);
     const next = await updates.check();
     setCheckingUpdate(false);
-    if (!updates.error) setUpdateNote(next ? null : "You’re on the latest version.");
+    setUpToDate(!next && !updates.error);
   };
   const installUpdate = async () => {
     setInstalling(true);
     try { await api.appUpdateInstall(); }
     catch (e) {
       const failure = toAppError(e);
-      setUpdateNote(failure.code === "E_NOT_FOUND" ? "You’re on the latest version." : failure.code === "E_INTERNAL" ? "The update couldn’t be installed. Nothing was changed; try again later." : failure.message);
+      if (failure.code === "E_NOT_FOUND") setUpToDate(true);
+      setUpdateNote(failure.code === "E_NOT_FOUND" ? null : failure.code === "E_INTERNAL" ? "The update couldn’t be installed. Nothing was changed; try again later." : failure.message);
       if (failure.code === "E_NOT_FOUND") updates.setUpdate(null);
     } finally { setInstalling(false); }
   };
@@ -323,6 +331,7 @@ export function LiveSettings() {
             : updates.update ? <button className="btn sm pri" disabled={installing} onClick={() => { void installUpdate(); }}>{installing ? "Updating…" : "Restart to update"}</button>
             : <button className="btn sm" disabled={checkingUpdate} onClick={() => { void checkUpdates(); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>}
         </SettingRow>
+        {upToDate && <p className="small set-note set-ok" role="status">✓ You’re on the latest version.</p>}
         <p className="small muted set-note">Last checked: {updates.lastChecked ? updates.lastChecked.toLocaleString() : "not yet in this session"}</p>
 
         <h3 className="set-heading">Backend connection</h3>

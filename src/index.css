@@ -551,3 +551,4 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .set-facts dd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
 .set-facts dt:nth-last-of-type(1),.set-facts dd:last-of-type{border-bottom:0}
 .set-note{margin:6px 0 0}
+.set-ok{color:var(--ok);font-weight:600;animation:suggestions-fade .18s ease-out}
