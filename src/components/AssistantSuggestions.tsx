@@ -4,7 +4,7 @@ import { createThumbnailLoader, inferFileKind, type BrowseFile } from "../lib/ca
 import { suggestionFolder, type AssistantSuggestion } from "../lib/suggestions";
 import { SuggestionsList } from "./Suggestions";
 
-export function AssistantSuggestions({ suggestions, selected, disabled, managerLabel, files, revision, onSelect, onDismiss, onReveal, counts, emptyDuplicates, footer, fileKind, onFileKindChange }: Pick<ComponentProps<typeof SuggestionsList>, "counts" | "emptyDuplicates" | "footer" | "fileKind" | "onFileKindChange"> & {
+export function AssistantSuggestions({ suggestions, selected, disabled, managerLabel, files, revision, onSelect, onDismiss, onReveal, counts, emptyDuplicates, footer, fileKind, onFileKindChange, loading }: Pick<ComponentProps<typeof SuggestionsList>, "counts" | "emptyDuplicates" | "footer" | "fileKind" | "onFileKindChange" | "loading"> & {
   suggestions: AssistantSuggestion[];
   selected: ReadonlySet<string>;
   disabled: boolean;
@@ -21,7 +21,7 @@ export function AssistantSuggestions({ suggestions, selected, disabled, managerL
     const file = files.get(item.fileId) ?? { id: item.fileId, name: item.name, kind: inferFileKind(item.name), size: item.sizeBytes, path: item.path ?? "", thumbnailId: ["image", "video", "document"].includes(inferFileKind(item.name)) ? item.fileId : undefined };
     return { ...item, file, location: suggestionFolder(file.path) };
   })} selected={selected} disabled={disabled} load={load} onSelect={onSelect} managerLabel={managerLabel}
-    counts={counts} emptyDuplicates={emptyDuplicates} footer={footer} fileKind={fileKind} onFileKindChange={onFileKindChange}
+    counts={counts} emptyDuplicates={emptyDuplicates} footer={footer} fileKind={fileKind} onFileKindChange={onFileKindChange} loading={loading}
     onDismiss={(id) => { const item = byId.get(id); if (item) onDismiss(item); }}
     onReveal={(id) => { const item = byId.get(id); if (item) onReveal(item.fileId); }} />;
 }

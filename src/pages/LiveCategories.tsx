@@ -419,7 +419,6 @@ export function LiveCategories() {
       <SuggestionsLauncher count={pendingCount} visible={!!operationId || !!result || !!error} onOpen={() => setSuggestionsOpen(true)} />
       {suggestionsOpen && <SuggestionsPopup onClose={() => { setConfirming(false); setSuggestionsOpen(false); }} dismissDisabled={busy}>
       <div className="suggestions-popup-body">
-        {(previewLoading || scannedFilesLoading || assistLoading) && <p role="status">Finding suggestions…</p>}
         {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
           {result.status}: {result.detail} {result.error && `${result.error.message} (${result.error.code})`}
           <button className="btn sm" onClick={() => { setSuggestionsOpen(false); go("history"); }}>View history and undo</button>
@@ -448,6 +447,7 @@ export function LiveCategories() {
           onDismiss={(item) => { void dismiss(item); }}
           counts={counts}
           fileKind={suggestionKind}
+          loading={previewLoading || scannedFilesLoading || assistLoading}
           onFileKindChange={changeSuggestionKind}
           emptyDuplicates={assist && !assist.duplicatesChecked
             ? <p>Duplicates haven’t been checked for this scan. <button className="btn sm" disabled={checkingDuplicates} onClick={() => { void checkDuplicates(); }}>{checkingDuplicates ? "Checking…" : "Check for duplicates"}</button></p>
