@@ -14,8 +14,9 @@ export function useUpdateCheck() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
-  const check = useCallback(async () => {
-    if (!supported) return null;
+  /** The update, null when up to date, or undefined when the check failed. */
+  const check = useCallback(async (): Promise<UpdateInfo | null | undefined> => {
+    if (!supported) return undefined;
     try {
       const next = await api.appUpdateCheck();
       setUpdate(next);
@@ -24,7 +25,7 @@ export function useUpdateCheck() {
       return next;
     } catch (e) {
       setError(toAppError(e).code === "E_INTERNAL" ? "Couldn't check for updates. Check your internet connection." : toAppError(e).message);
-      return null;
+      return undefined;
     }
   }, [supported]);
   useEffect(() => {

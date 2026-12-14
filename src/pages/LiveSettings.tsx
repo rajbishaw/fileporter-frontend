@@ -196,7 +196,7 @@ export function LiveSettings() {
     setUpdateNote(null);
     const next = await updates.check();
     setCheckingUpdate(false);
-    setUpToDate(!next && !updates.error);
+    setUpToDate(next === null);
   };
   const installUpdate = async () => {
     setInstalling(true);
