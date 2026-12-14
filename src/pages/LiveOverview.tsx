@@ -82,9 +82,7 @@ async function load<T>(p: Promise<T>): Promise<Slot<T>> {
 function Insight({ icon: Icon, tone, value, title, detail, action, onAction, loading }: {
   icon: LucideIcon; tone: string; value: ReactNode; title: string; detail: ReactNode; action: string; onAction: () => void; loading?: boolean;
 }) {
-  // The whole card is a pointer target; keyboard and screen readers use the action button.
-  return <article className={`ov-insight tone-${tone}`} aria-label={title}
-    onClick={(event) => { if (!(event.target as HTMLElement).closest("button")) onAction(); }}>
+  return <article className={`ov-insight tone-${tone}`} aria-label={title}>
     <span className="ov-insight-icon"><Icon size={15} strokeWidth={1.9} aria-hidden="true" /></span>
     <div className="ov-insight-body">
       <span className="ov-insight-value">{loading ? <span className="ov-skeleton" /> : value}</span>

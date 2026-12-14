@@ -626,7 +626,7 @@ nav.side{position:relative;padding:12px 10px 14px}
 .ov-section-head .ov-section-title{margin:0}
 .ov-section-head span{font-size:12px;color:var(--ink3)}
 .ov-insights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.ov-insight{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:14px 14px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surf);color:var(--ink);cursor:pointer;transition:background-color .18s ease,border-color .18s ease}
+.ov-insight{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:14px 14px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surf);color:var(--ink);transition:background-color .18s ease,border-color .18s ease}
 .ov-insight:hover{background:color-mix(in srgb,var(--surf) 94%,var(--ink));border-color:color-mix(in srgb,var(--acc) 32%,var(--line))}
 .ov-insight-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-bottom:12px;border-radius:8px}
 .tone-ok .ov-insight-icon,.ov-activity-icon.tone-ok{background:var(--okbg);color:var(--ok)}
@@ -639,8 +639,8 @@ nav.side{position:relative;padding:12px 10px 14px}
 .ov-insight-detail{margin:3px 0 0;font-size:12px;line-height:1.45;color:var(--ink2);text-wrap:pretty}
 .ov-insight-action{display:inline-flex;align-items:center;gap:5px;height:26px;margin-top:12px;padding:0 9px 0 10px;border:1px solid var(--line2);border-radius:7px;background:transparent;color:var(--ink2);font-size:12px;font-weight:550;white-space:nowrap;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
 .ov-insight-action svg{transition:transform .18s ease}
-.ov-insight:hover .ov-insight-action,.ov-insight-action:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line2));background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--ink)}
-.ov-insight:hover .ov-insight-action svg,.ov-insight-action:focus-visible svg{transform:translateX(2px)}
+.ov-insight-action:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line2));background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--ink)}
+.ov-insight-action:hover svg,.ov-insight-action:focus-visible svg{transform:translateX(2px)}
 .ov-insight-action:active{background:color-mix(in srgb,var(--acc) 18%,transparent)}
 .ov-skeleton{display:inline-block;width:56px;height:18px;border-radius:4px;background:var(--surf3);animation:ov-pulse 1.2s ease-in-out infinite}
 @keyframes ov-pulse{50%{opacity:.5}}
