@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { Device } from "@bindings/Device";
+import type { InterruptReason } from "@bindings/InterruptReason";
 import type { PairIncoming } from "@bindings/PairIncoming";
 import type { PickedItems } from "@bindings/PickedItems";
 import type { TransferConflict } from "@bindings/TransferConflict";
@@ -10,6 +11,7 @@ import type { TransferState } from "@bindings/TransferState";
 import { api } from "../backend/api";
 import { isDesktop, toAppError } from "../backend/call";
 import { onAppWideEvent, track } from "../backend/events";
+import { FINAL_TRANSFER_STATES } from "../lib/transfers";
 import { useApp } from "./AppContext";
 
 export interface Pairing {
@@ -29,10 +31,11 @@ export interface OutgoingTransfer {
   state: TransferState | null;
   progress: TransferProgress | null;
   error: AppError | null;
+  reason: InterruptReason | null;
 }
 
-const emptySend = (): OutgoingTransfer => ({ selection: null, deviceId: null, transferId: null, state: null, progress: null, error: null });
-const terminal = (state: TransferState) => ["completed", "failed", "cancelled", "declined"].includes(state);
+const emptySend = (): OutgoingTransfer => ({ selection: null, deviceId: null, transferId: null, state: null, progress: null, error: null, reason: null });
+const terminal = (state: TransferState) => FINAL_TRANSFER_STATES.includes(state);
 
 interface SharingValue {
   devices: Device[];
@@ -54,6 +57,7 @@ interface SharingValue {
   startSend: () => Promise<void>;
   cancelSend: () => Promise<void>;
   retrySend: () => Promise<void>;
+  resumeTransfer: (transferId: string) => Promise<void>;
   retryTransfer: (transferId: string, deviceId: string) => Promise<void>;
   resetSend: () => void;
 }
@@ -174,11 +178,11 @@ export function SharingProvider({ children }: { children: ReactNode }) {
   };
   const followSend = (transferId: string) => {
     sendStop.current?.();
-    setSend((previous) => ({ ...previous, transferId, state: "queued", progress: null, error: null }));
+    setSend((previous) => ({ ...previous, transferId, state: "queued", progress: null, error: null, reason: null }));
     let stop = () => {};
     stop = track(transferId, (event) => {
       if (event.name === "transfer://state") {
-        setSend((previous) => previous.transferId === transferId ? { ...previous, state: event.payload.state, error: event.payload.error ?? null } : previous);
+        setSend((previous) => previous.transferId === transferId ? { ...previous, state: event.payload.state, error: event.payload.error ?? null, reason: event.payload.reason ?? null } : previous);
         if (terminal(event.payload.state)) queueMicrotask(() => { stop(); if (sendStop.current === stop) sendStop.current = null; });
       } else if (event.name === "transfer://progress") {
         setSend((previous) => previous.transferId === transferId ? { ...previous, progress: event.payload } : previous);
@@ -206,6 +210,9 @@ export function SharingProvider({ children }: { children: ReactNode }) {
     const started = await api.transferRetry({ transferId: send.transferId });
     followSend(started.transferId);
   };
+  const resumeTransfer = async (transferId: string) => {
+    await api.transferResume({ transferId });
+  };
   const retryTransfer = async (transferId: string, deviceId: string) => {
     if (send.transferId && send.state && !terminal(send.state)) {
       throw { code: "E_INVALID_INPUT", message: "Finish or cancel the current transfer before retrying another.", retryable: false } satisfies AppError;
@@ -221,7 +228,7 @@ export function SharingProvider({ children }: { children: ReactNode }) {
     setSend(emptySend());
   };
 
-  return <SharingContext.Provider value={{ devices, refreshDevices, addDevice, pair, pairings, respondPair, incoming, conflicts, accept, decline, resolve, transferVersion, transferProgress, send, selectItems, selectDevice, startSend, cancelSend, retrySend, retryTransfer, resetSend }}>{children}</SharingContext.Provider>;
+  return <SharingContext.Provider value={{ devices, refreshDevices, addDevice, pair, pairings, respondPair, incoming, conflicts, accept, decline, resolve, transferVersion, transferProgress, send, selectItems, selectDevice, startSend, cancelSend, retrySend, resumeTransfer, retryTransfer, resetSend }}>{children}</SharingContext.Provider>;
 }
 
 export function useSharing() {

@@ -40,3 +40,15 @@ test("backend patch includes only changed settings", () => {
     { pathDisplayMode: "full", deviceName: "Office" },
   );
 });
+
+test("backend patch covers 0.7.0 settings and clears the receive folder", () => {
+  const saved = {
+    deviceName: "Computer", keepAwakeDuringTransfers: true, bandwidthLimitKbps: 0, defaultReceiveFolderId: "fld-1",
+    categoryExtensions: { image: ["heic"], audio: ["opus"] }, duplicateExclusions: { folders: ["a"], patterns: [] },
+  };
+  assert.deepEqual(changedBackendSettings(saved, { ...saved, categoryExtensions: { audio: ["opus"], image: ["heic"] } }), {});
+  const { defaultReceiveFolderId: _, ...downloads } = saved;
+  assert.deepEqual(changedBackendSettings(saved, { ...downloads, bandwidthLimitKbps: 80000 }), { bandwidthLimitKbps: 80000, defaultReceiveFolderId: "" });
+  const { duplicateExclusions: __, ...none } = saved;
+  assert.deepEqual(changedBackendSettings(saved, none), { duplicateExclusions: { folders: [], patterns: [] } });
+});

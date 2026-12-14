@@ -13,6 +13,7 @@ import { Kbd } from "../components/ui";
 import { saveTheme } from "../data/themes";
 import { modKey } from "../lib/format";
 import { changedBackendSettings } from "../lib/settingsPrefs";
+import { kbpsToMegabytesPerSecond, megabytesPerSecondToKbps } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
 import { ThemePicker } from "./Settings";
 
@@ -162,7 +163,6 @@ export function LiveSettings() {
               <select id="duplicate-action" value={draft.defaultDuplicateAction} disabled={busy} onChange={(e) => change({ defaultDuplicateAction: e.target.value as DuplicateAction })}>
                 <option value="trash">{state.backend?.capabilities.trashLabel ?? "Trash"}</option><option value="moveToReview">Move to review folder</option>
               </select>
-              <span className="small muted">Duplicate detection is not available yet.</span>
             </div>
           </div>
           <div className="card">
@@ -171,7 +171,24 @@ export function LiveSettings() {
               <label htmlFor="device-name">This computer’s name</label>
               <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
             </div>
-            <p className="small muted">Discovery visibility control is not available yet.</p>
+            <label className="row mt-2"><input type="checkbox" checked={draft.discoverable} disabled={busy} onChange={(e) => change({ discoverable: e.target.checked })} /> Let nearby computers find this one</label>
+            <p className="small muted">When off, new pairing requests are refused. Paired computers can still send.</p>
+            {state.backend?.capabilities.keepAwake && <label className="row mt-2"><input type="checkbox" checked={draft.keepAwakeDuringTransfers} disabled={busy} onChange={(e) => change({ keepAwakeDuringTransfers: e.target.checked })} /> Keep this computer awake during transfers</label>}
+            <div className="fld mt-2.5">
+              <label htmlFor="upload-limit">Limit upload speed (MB/s)</label>
+              <input id="upload-limit" type="number" min={0} step={0.5} placeholder="No limit" disabled={busy}
+                value={draft.bandwidthLimitKbps ? kbpsToMegabytesPerSecond(draft.bandwidthLimitKbps) : ""}
+                onChange={(e) => change({ bandwidthLimitKbps: megabytesPerSecondToKbps(Number(e.target.value) || 0) })} />
+              <span className="small muted">Leave empty for no limit. Applies to running transfers straight away.</span>
+            </div>
+            <div className="fld">
+              <label htmlFor="receive-folder">Save received files to</label>
+              <select id="receive-folder" value={draft.defaultReceiveFolderId ?? ""} disabled={busy || !foldersLoaded}
+                onChange={(e) => change({ defaultReceiveFolderId: e.target.value || undefined })}>
+                <option value="">Downloads</option>
+                {folders.filter((folder) => folder.available || folder.id === draft.defaultReceiveFolderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+              </select>
+            </div>
           </div>
         </>
       )}

@@ -49,11 +49,31 @@ export function savePreviewSettings(settings: PreviewSettings) {
   localStorage.setItem(KEY, JSON.stringify(settings));
 }
 
+const SCALAR_SETTINGS = [
+  "pathDisplayMode", "defaultConflictPolicy", "defaultDuplicateAction", "deviceName", "discoverable",
+  "keepAwakeDuringTransfers", "bandwidthLimitKbps", "watchFolders", "historyRetentionDays",
+] as const satisfies readonly (keyof Settings & keyof SettingsPatch)[];
+
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 export function changedBackendSettings(saved: Settings, draft: Settings): SettingsPatch {
-  const patch: SettingsPatch = {};
-  if (draft.pathDisplayMode !== saved.pathDisplayMode) patch.pathDisplayMode = draft.pathDisplayMode;
-  if (draft.defaultConflictPolicy !== saved.defaultConflictPolicy) patch.defaultConflictPolicy = draft.defaultConflictPolicy;
-  if (draft.defaultDuplicateAction !== saved.defaultDuplicateAction) patch.defaultDuplicateAction = draft.defaultDuplicateAction;
-  if (draft.deviceName !== saved.deviceName) patch.deviceName = draft.deviceName;
-  return patch;
+  const patch: Record<string, unknown> = {};
+  for (const key of SCALAR_SETTINGS) {
+    if (draft[key] !== saved[key]) patch[key] = draft[key];
+  }
+  // An absent receive folder means Downloads; "" clears it.
+  if ((draft.defaultReceiveFolderId ?? "") !== (saved.defaultReceiveFolderId ?? "")) patch.defaultReceiveFolderId = draft.defaultReceiveFolderId ?? "";
+  const noExclusions = { folders: [], patterns: [] };
+  if (stable(draft.duplicateExclusions ?? noExclusions) !== stable(saved.duplicateExclusions ?? noExclusions)) {
+    patch.duplicateExclusions = draft.duplicateExclusions ?? noExclusions;
+  }
+  if (stable(draft.categoryExtensions) !== stable(saved.categoryExtensions)) patch.categoryExtensions = draft.categoryExtensions;
+  return patch as SettingsPatch;
 }

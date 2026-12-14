@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AppError } from "@bindings/AppError";
+import type { DeviceSelf } from "@bindings/DeviceSelf";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { cx } from "../lib/cx";
@@ -16,6 +17,7 @@ export function LiveDevices() {
   const [busy, setBusy] = useState(false);
   const [forget, setForget] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [self, setSelf] = useState<DeviceSelf | null>(null);
   const device = devices.find((item) => item.deviceId === selected) ?? devices[0];
 
   const discover = async () => {
@@ -36,6 +38,13 @@ export function LiveDevices() {
       void api.devicesDiscoverStop().catch((e: unknown) => console.error("Could not stop discovery.", e));
     };
   }, [refreshDevices]);
+
+  useEffect(() => {
+    let active = true;
+    api.deviceSelf().then((value) => { if (active) setSelf(value); })
+      .catch((e: unknown) => console.error("Could not load this computer's address.", e));
+    return () => { active = false; };
+  }, []);
 
   const manual = async () => {
     const clean = host.trim();
@@ -77,6 +86,9 @@ export function LiveDevices() {
       <div className="row mb-3"><span className="small muted">{searching ? "Searching for nearby computers…" : "Nearby computers"}</span><span className="flex-1"></span><button className="btn sm" disabled={searching} onClick={() => { void discover(); }}>Search again</button></div>
       <div className="card mb-3">
         <b>Add a computer by address</b>
+        {self && <p className="small muted">This computer: <b>{self.name}</b> · {self.addresses.length
+          ? <>address <span className="path">{self.addresses[0]}{self.port !== 47800 && `:${self.port}`}</span>{self.addresses.length > 1 && <> · Other addresses: {self.addresses.slice(1).join(", ")}</>}</>
+          : "no network address right now"}. Type this on the other computer to add it.</p>}
         <form className="row mt-2" onSubmit={(e) => { e.preventDefault(); void manual(); }}>
           <input type="text" aria-label="Host or IP address" placeholder="Host or IP address" value={host} onChange={(e) => setHost(e.target.value)} />
           <input type="text" inputMode="numeric" aria-label="Port" placeholder="Port (47800)" value={port} onChange={(e) => setPort(e.target.value)} />

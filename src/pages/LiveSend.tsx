@@ -2,23 +2,25 @@ import { useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import { toAppError } from "../backend/call";
 import { FileListView } from "../components/FileListView";
+import { KeepAwakeNote } from "../components/KeepAwakeNote";
 import { inferFileKind } from "../lib/categoryFiles";
 import { cx } from "../lib/cx";
 import { fmt } from "../lib/format";
+import { FINAL_TRANSFER_STATES, INTERRUPT_LABELS, resumeErrorMessage, resumeNeedsRetry, transferSpeed } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
 
 const steps = ["Choose files", "Choose device", "Receiver approval", "Transfer", "Verify", "Done"];
-const finalStates = ["completed", "failed", "cancelled", "declined"];
 
 export function LiveSend() {
   const { go } = useApp();
-  const { devices, send, selectItems, selectDevice, startSend, cancelSend, retrySend, resetSend } = useSharing();
+  const { devices, send, selectItems, selectDevice, startSend, cancelSend, retrySend, resumeTransfer, resetSend } = useSharing();
   const [step, setStep] = useState(send.selection ? 2 : 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const [resumeError, setResumeError] = useState<AppError | null>(null);
   const device = devices.find((item) => item.deviceId === send.deviceId);
-  const activeStep = !send.transferId ? step : send.state === "transferring" ? 4 : send.state === "verifying" ? 5 : finalStates.includes(send.state ?? "") ? 6 : 3;
+  const activeStep = !send.transferId ? step : ["transferring", "interrupted", "resuming"].includes(send.state ?? "") ? 4 : send.state === "verifying" ? 5 : send.state && FINAL_TRANSFER_STATES.includes(send.state) ? 6 : 3;
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -27,7 +29,18 @@ export function LiveSend() {
     finally { setBusy(false); }
   };
   const percentage = send.progress?.totalBytes ? Math.min(100, (send.progress.bytesDone / send.progress.totalBytes) * 100) : 0;
-  const finished = send.state && finalStates.includes(send.state);
+  const finished = send.state && FINAL_TRANSFER_STATES.includes(send.state);
+  const paused = send.state === "interrupted";
+  const resume = async () => {
+    if (!send.transferId) return;
+    setBusy(true);
+    setResumeError(null);
+    try { await resumeTransfer(send.transferId); }
+    catch (e) { setResumeError(toAppError(e)); }
+    finally { setBusy(false); }
+  };
+  const heading = send.state === "transferring" ? "Transferring" : send.state === "verifying" ? "Verifying"
+    : send.state === "resuming" ? "Reconnecting…" : paused ? `Paused${send.reason ? ` · ${INTERRUPT_LABELS[send.reason]}` : ""}` : "Waiting for receiver approval";
   return (
     <>
       <div className="stepper">{steps.map((label, index) => <div key={label} data-n={index + 1} className={index + 1 < activeStep ? "done" : index + 1 === activeStep ? "cur" : ""}>{label}</div>)}</div>
@@ -47,9 +60,16 @@ export function LiveSend() {
         <div className="row mt-3"><button className="btn" onClick={() => setStep(1)}>← Back</button><button className="btn" onClick={() => go("devices")}>Nearby Devices</button><span className="flex-1"></span><button className="btn pri" disabled={busy || device?.state !== "trusted" || !send.selection?.selectionId} onClick={() => { void run(startSend); }}>Send request</button></div>
       </div>}
       {send.transferId && !finished && <div className="card">
-        <div className="row"><b className="flex-1">{send.state === "transferring" ? "Transferring" : send.state === "verifying" ? "Verifying" : "Waiting for receiver approval"}{device && ` · ${device.name}`}</b><span className="spin"></span></div>
-        {send.progress && <><div className="bar my-3" role="progressbar" aria-valuenow={Math.round(percentage)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${percentage}%` }}></i></div><p className="small muted">{fmt(send.progress.bytesDone)} of {fmt(send.progress.totalBytes)} · {send.progress.filesDone} of {send.progress.fileCount} files{send.progress.bytesPerSecond ? ` · ${fmt(send.progress.bytesPerSecond)}/s` : ""}{send.progress.currentItem && ` · ${send.progress.currentItem}`}</p></>}
-        <button className="btn" disabled={busy} onClick={() => { void run(cancelSend); }}>Cancel transfer</button>
+        <div className="row"><b className="flex-1">{heading}{device && ` · ${device.name}`}</b>{!paused && <span className="spin"></span>}</div>
+        {paused && <p className="small">{send.error ? send.error.message : "The transfer stopped. It can continue where it left off."} FilePorter keeps retrying for 10 minutes.</p>}
+        {send.progress && <><div className="bar my-3" role="progressbar" aria-valuenow={Math.round(percentage)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${percentage}%` }}></i></div><p className="small muted">{fmt(send.progress.bytesDone)} of {fmt(send.progress.totalBytes)} · {send.progress.filesDone} of {send.progress.fileCount} files{send.state === "transferring" && ` · ${transferSpeed(send.progress)}`}{send.progress.resumedFromBytes ? ` · Resumed at ${fmt(send.progress.resumedFromBytes)}` : ""}{send.progress.currentItem && ` · ${send.progress.currentItem}`}</p></>}
+        {resumeError && <div className="banner err" role="alert">{resumeErrorMessage(resumeError)} ({resumeError.code})</div>}
+        <div className="row">
+          {paused && <button className="btn pri" disabled={busy} onClick={() => { void resume(); }}>Resume</button>}
+          {paused && resumeError && resumeNeedsRetry(resumeError) && <button className="btn" disabled={busy} onClick={() => { setResumeError(null); void run(retrySend); }}>Retry from start</button>}
+          <button className="btn" disabled={busy} onClick={() => { void run(cancelSend); }}>Cancel transfer</button>
+        </div>
+        <KeepAwakeNote />
       </div>}
       {send.transferId && finished && <div className={`banner ${send.state === "completed" ? "ok" : send.state === "failed" ? "err" : "warn"}`} role="status"><div><b>Transfer {send.state}.</b>{send.state === "completed" && " Files were verified."}{send.error && <p>{send.error.code === "E_INTERNAL" ? "An unexpected error occurred." : send.error.message} ({send.error.code})</p>}<div className="row mt-2">{(send.state === "cancelled" || send.state === "declined" || (send.state === "failed" && send.error?.retryable)) && <button className="btn sm pri" disabled={busy} onClick={() => { void run(retrySend); }}>{send.state === "declined" ? "Send again" : "Retry from start"}</button>}<button className="btn sm" onClick={() => { resetSend(); setStep(1); }}>Start new transfer</button><button className="btn sm" onClick={() => go("transfers")}>View transfers</button></div></div></div>}
     </>
