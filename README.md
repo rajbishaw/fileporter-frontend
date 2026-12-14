@@ -5,7 +5,8 @@ Built with **Tauri 2**, **React**, **TypeScript** and **Tailwind CSS**.
 
 The desktop UI connects to the separate `../fileporter-backend` Tauri application. Every screen
 except the future Insights tabs uses the backend: overview, scanning, categories, duplicates, folder rules,
-history and undo, settings, devices and sharing (backend contract 0.6.0).
+history and undo, settings, devices and sharing (backend contract 0.7.0).
+Features added in 0.7.0 are shown only when `app_ping` lists their command.
 The browser-only prototype continues to use sample data.
 Sharing and the other live workflows still need end-to-end desktop verification.
 
@@ -13,7 +14,7 @@ Sharing and the other live workflows still need end-to-end desktop verification.
 
 Clone the frontend and backend as sibling directories. The frontend imports generated types from the
 backend's `bindings/` directory, so the backend checkout is required even for the frontend build.
-This UI needs backend contract 0.6.0 (`develop` branch or later):
+This UI needs backend contract 0.7.0 (`develop` branch or later):
 
 ```bash
 git clone https://github.com/rajbishaw/fileporter-frontend.git fileporter-frontend
@@ -62,23 +63,26 @@ grant and removal actions are separate and take effect immediately.
 ## Categories
 
 Categories uses scanned metadata and the backend's `files_reveal` command to show files in Finder or File Explorer.
-In the connected desktop app, the global bulb opens FilePotter Suggestions using the latest scan. It offers
-organization moves, review-only large files (500 MB or more), and files with conservative temporary-file
-extensions. Dismissals are saved locally and apply to the same file version; scan completion and FilePorter
-operations refresh suggestions. External file changes require a new scan. Duplicate suggestions, cleanup
-operations and archiving are not offered in the assistant. The Duplicates page supports finding and reviewing
-copies, and Folder Rules supports creating and previewing rules.
-Use the category filters and checkboxes to review suggestions; expand **Review** for more details or to
-dismiss a suggestion. Select All includes review-only suggestions, which must be deselected before applying
-selected moves. Moves require explicit confirmation and a rebuilt sibling backend with `operation_apply_selected`.
+In the connected desktop app, the global bulb opens FilePorter Suggestions using the latest scan. It combines
+organisation moves from the categorize preview with backend suggestions (`suggestions_list`): large, temporary,
+duplicate and old files, each with the backend's reason. Tab counts and the summary use the backend's totals across
+every page. **Not now** dismisses a backend suggestion through `suggestions_dismiss` (kept across restarts; a file
+that changes comes back); Settings can restore every dismissed suggestion. Dismissed organisation moves are still
+remembered locally. When duplicates haven't been checked for the scan, the Duplicates tab offers the check.
+Selecting backend suggestions offers a clean-up preview (`cleanup_preview`): move to the Trash/Recycle Bin, move to a
+review folder, or zip into an archive whose originals then go to the Trash. Every clean-up is previewed and confirmed
+first and appears in History. Organise moves are applied separately and require `operation_apply_selected`.
+Organise previews can sort by type or by date, leave chosen folders out, and include code projects, which the backend
+skips by default.
 The browser-only prototype retains its simulated Categories preview.
 The Small, Medium and Large file views share a preference saved on the device. The same view sizes are available in scan results, duplicate groups, suggestions,
 operation previews and transfer file lists. Where the backend provides a scanned file ID, supported files use
-real thumbnails; transfer selections and historical items without such IDs use file-type artwork.
+real thumbnails; transfer and history rows use `transfer_item_thumbnail` and `history_item_thumbnail`, falling back to
+file-type artwork.
 The sibling backend must be rebuilt with `files_thumbnail` for previews. Locally available PNG, JPEG, GIF and WebP images within the backend's size
 limits receive thumbnails; on macOS, Quick Look also provides previews for supported videos, PDFs, Office documents,
 HEIC and TIFF files. Windows currently provides image thumbnails only. Unsupported files, cloud placeholders,
-symbolic links and browser sample files use file-type icons instead. The backend does not provide a date-added field.
+symbolic links and browser sample files use file-type icons instead. On macOS, file details show the Date Added (`addedAt`).
 
 ## Sidebar
 

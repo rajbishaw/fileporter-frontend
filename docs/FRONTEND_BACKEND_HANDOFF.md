@@ -1,6 +1,22 @@
 # FilePorter — Frontend → Backend Handoff
 
-## Current integration addendum — 13 Dec 2026
+## Contract 0.7.0 update — 14 Dec 2026
+
+The frontend now targets contract **0.7.0** from backend `develop` and uses every command in
+`docs/frontend/handoff-*.md`: transfer resume/items/thumbnails, `device_self`, project-aware duplicates
+(keep policies, keep/unkeep, all-folders scope, regenerable and identical folders, exclusions),
+`overview_summary`, scan filters and `folder://changed`, organise layout/excludes/projects, category overrides,
+rule match/triggers/reorder/`rule://suggested`, history filters/partial undo/prune/item thumbnails,
+`suggestions_*` and `cleanup_preview`. Most of the "Outstanding requests" below are now delivered by the backend.
+Features added in 0.7.0 are shown only when `app_ping.commands` lists them.
+
+Notes for the backend team:
+- `docs/contracts/0.7.0/*.md` are empty files; `CHANGELOG.md` lost its 0.4–0.6 entries.
+- Fixtures: `app_ping.json` still reports contract 0.5.0 without `commands`, and `transfers_list.json`
+  repeats `tx-18c`.
+- Verified with mocked IPC built from `fixtures/commands`; native end-to-end testing is still needed.
+
+## Earlier integration addendum — 13 Dec 2026
 
 This addendum supersedes the historical prototype snapshot below. It describes the current
 working trees, not a released or merged contract. For the agreed API, use the backend's
