@@ -8,7 +8,12 @@ import type { GrantedFolder } from "@bindings/GrantedFolder";
 import { api } from "../backend/api";
 import { isAppError } from "../backend/call";
 import { onBackendEvent, track } from "../backend/events";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search, SlidersHorizontal, X } from "lucide-react";
+import type { CleanupAction } from "@bindings/CleanupAction";
+import { hasCommand } from "../backend/features";
 import { FileListView } from "../components/FileListView";
+import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
+import { PlanCard, PlanStatus, usePlanFlow } from "./LivePlan";
 import { FilePreview } from "../components/FileVisuals";
 import { EmptyBox } from "../components/ui";
 import { fmt } from "../lib/format";
@@ -48,6 +53,13 @@ export function LiveScan() {
   const [after, setAfter] = useState("");
   const [before, setBefore] = useState("");
   const [changedFolder, setChangedFolder] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [picked, setPicked] = useState<Map<string, FileItem>>(new Map());
+  const [listRevision, setListRevision] = useState(0);
+  const [cleanupAction, setCleanupAction] = useState<CleanupAction>("trash");
+  const [archiveName, setArchiveName] = useState("");
+  const [viewSize, setViewSize] = useFileViewSize();
+  const cleanup = usePlanFlow(() => { setPicked(new Map()); setListRevision((value) => value + 1); });
 
   useEffect(() => {
     if (!detail) return;
@@ -88,6 +100,13 @@ export function LiveScan() {
       ...(before ? { modifiedBefore: new Date(`${before}T23:59:59.999`).toISOString() } : {}),
     };
   }, [minMb, maxMb, after, before]);
+  const clearFilters = () => { setMinMb(""); setMaxMb(""); setAfter(""); setBefore(""); setCursors([undefined]); };
+  const activeFilters = [
+    ...(minMb ? [{ key: "min", label: `≥ ${minMb} MB`, clear: () => { setMinMb(""); setCursors([undefined]); } }] : []),
+    ...(maxMb ? [{ key: "max", label: `≤ ${maxMb} MB`, clear: () => { setMaxMb(""); setCursors([undefined]); } }] : []),
+    ...(after ? [{ key: "after", label: `After ${after}`, clear: () => { setAfter(""); setCursors([undefined]); } }] : []),
+    ...(before ? [{ key: "before", label: `Before ${before}`, clear: () => { setBefore(""); setCursors([undefined]); } }] : []),
+  ];
   const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
   useEffect(() => {
@@ -127,7 +146,14 @@ export function LiveScan() {
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [scanId, scan.status, query, kind, sort, descending, cursor, filters, update]);
+  }, [scanId, scan.status, query, kind, sort, descending, cursor, filters, update, listRevision]);
+  useEffect(() => { setPicked(new Map()); cleanup.setPlan(null); }, [scanId]);
+  useEffect(() => {
+    if (!picked.size) return;
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape" && !cleanup.plan) setPicked(new Map()); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picked.size, cleanup.plan]);
 
   const follow = (operationId: string) => {
     update((s) => {
@@ -281,40 +307,87 @@ export function LiveScan() {
             </div>
           </div>
           {stale && <div className="banner warn" role="status">Files changed since this scan. <button className="btn sm" disabled={busy} onClick={() => { void start(false, scan.summary!.folderId); }}>Rescan</button></div>}
-          <div className="row mb-3">
-            <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
+          <div className="org-toolbar" role="toolbar" aria-label="Find and sort files">
+            <label className="org-search">
+              <Search size={14} aria-hidden="true" />
+              <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
+            </label>
             <select aria-label="Filter by type" value={kind} onChange={(e) => { setKind(e.target.value as FileKind | ""); setCursors([undefined]); }}>
               <option value="">All types</option>
-              {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
+              {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
             </select>
-            <select aria-label="Sort files" value={sort} onChange={(e) => { setSort(e.target.value as FileSortKey); setCursors([undefined]); }}>
-              {(["name", "kind", "size", "modified", "location", "largest"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-            <button className="btn sm" disabled={sort === "largest"} onClick={() => { setSort("largest"); setDescending(false); setCursors([undefined]); }}>Largest files</button>
-            <button className="btn sm" onClick={() => { setDescending(!descending); setCursors([undefined]); }}>{descending ? "Descending" : "Ascending"}</button>
+            <div className="org-sort">
+              <select aria-label="Sort files" value={sort} onChange={(e) => { setSort(e.target.value as FileSortKey); setCursors([undefined]); }}>
+                {([["name", "Name"], ["kind", "Type"], ["size", "Size"], ["modified", "Date modified"], ["location", "Location"], ["largest", "Largest first"]] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <button type="button" className="org-icon-btn" disabled={sort === "largest"} aria-label={descending ? "Sorted descending; switch to ascending" : "Sorted ascending; switch to descending"} title={descending ? "Descending" : "Ascending"}
+                onClick={() => { setDescending(!descending); setCursors([undefined]); }}>
+                {descending ? <ArrowDownWideNarrow size={15} aria-hidden="true" /> : <ArrowUpNarrowWide size={15} aria-hidden="true" />}
+              </button>
+            </div>
+            <button type="button" className={`org-filter-btn${filtersOpen ? " on" : ""}`} aria-expanded={filtersOpen} aria-controls="org-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+              <SlidersHorizontal size={14} aria-hidden="true" /> Filters{activeFilters.length > 0 && <span className="org-badge">{activeFilters.length}</span>}
+            </button>
             <span className="flex-1"></span>
+            <FileViewSelector size={viewSize} onChange={setViewSize} />
             <button className="btn sm" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Scan another folder"}</button>
           </div>
-          <details className="mb-3"><summary className="small">Size and date filters</summary>
-            <div className="row mt-2">
-              <label className="small">Min MB <input type="number" min={0} aria-label="Minimum size in MB" value={minMb} onChange={(e) => { setMinMb(e.target.value); setCursors([undefined]); }} /></label>
-              <label className="small">Max MB <input type="number" min={0} aria-label="Maximum size in MB" value={maxMb} onChange={(e) => { setMaxMb(e.target.value); setCursors([undefined]); }} /></label>
-              <label className="small">Modified after <input type="date" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
-              <label className="small">Modified before <input type="date" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
-              {(minMb || maxMb || after || before) && <button className="btn sm" onClick={() => { setMinMb(""); setMaxMb(""); setAfter(""); setBefore(""); setCursors([undefined]); }}>Clear filters</button>}
+          <div id="org-filters" className={`org-filters${filtersOpen ? " open" : ""}`} hidden={!filtersOpen}>
+            <label>Size from <span className="org-unit"><input type="number" min={0} aria-label="Minimum size in MB" value={minMb} onChange={(e) => { setMinMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
+            <label>to <span className="org-unit"><input type="number" min={0} aria-label="Maximum size in MB" value={maxMb} onChange={(e) => { setMaxMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
+            <label>Modified after <input type="date" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
+            <label>before <input type="date" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
+          </div>
+          <div className="org-summary">
+            {total !== undefined && !error && <span>{loading ? "Updating…" : `${total.toLocaleString()} ${total === 1 ? "file" : "files"}`}</span>}
+            {activeFilters.map((filter) => <button type="button" key={filter.key} className="org-chip" onClick={filter.clear} aria-label={`Remove filter ${filter.label}`}>{filter.label} <X size={11} aria-hidden="true" /></button>)}
+            {activeFilters.length > 1 && <button type="button" className="btn sm ghost" onClick={clearFilters}>Clear all</button>}
+            <span className="flex-1"></span>
+            {!loading && items.length > 0 && <label className="org-select-all"><input type="checkbox" checked={items.every((file) => picked.has(file.id))}
+              ref={(input) => { if (input) input.indeterminate = items.some((file) => picked.has(file.id)) && !items.every((file) => picked.has(file.id)); }}
+              onChange={(e) => setPicked((previous) => { const next = new Map(previous); items.forEach((file) => { if (e.target.checked) next.set(file.id, file); else next.delete(file.id); }); return next; })} /> Select page</label>}
+          </div>
+          <PlanStatus flow={cleanup} runningLabel={cleanupAction === "archive" ? "Archiving" : "Cleaning up"} />
+          <PlanCard flow={cleanup} />
+          {loading ? <div className={`file-grid file-grid-${viewSize} org-skeletons`} aria-label="Loading files" role="status">
+            {Array.from({ length: viewSize === "small" ? 8 : 10 }, (_, index) => <div key={index} className="file-card org-skeleton"><div className="file-preview" /><div className="file-card-body"><span /><span /></div></div>)}
+          </div> : error ? null : items.length === 0 ? (
+            <div className="org-empty">
+              <Search size={22} strokeWidth={1.6} aria-hidden="true" />
+              {query || kind || activeFilters.length
+                ? <><b>No files match</b><p>Try a different name, type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
+                : <><b>This folder has no files</b><p>Scan another folder to browse its files.</p></>}
             </div>
-          </details>
-          {total !== undefined && !loading && !error && <p className="small muted">{total.toLocaleString()} {kind ? `${kind} ` : ""}{total === 1 ? "file" : "files"}</p>}
-          {loading ? <p>Loading files…</p> : error ? null : items.length === 0 ? <div className="empty">No files found.</div> : (
-            <FileListView revision={scanId ?? ""} load={loadThumbnail} items={items.map((file) => ({
+          ) : (
+            <FileListView revision={scanId ?? ""} load={loadThumbnail} selector={false} items={items.map((file) => ({
               file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
                 path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
                 thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
               collapsePath: true,
+              selected: picked.has(file.id),
+              selectionDisabled: !!cleanup.operationId,
+              onSelect: (on: boolean) => setPicked((previous) => { const next = new Map(previous); if (on) next.set(file.id, file); else next.delete(file.id); return next; }),
               actions: <><button className="btn sm" onClick={(event) => { infoButtonRef.current = event.currentTarget; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
                 <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button></>,
             }))} />
           )}
+          {picked.size > 0 && !cleanup.plan && <div className="org-selbar" role="region" aria-label="Selected files">
+            <b>{picked.size.toLocaleString()} selected</b>
+            <span className="muted small">{fmt([...picked.values()].reduce((sum, file) => sum + file.sizeBytes, 0))}</span>
+            {picked.size === 1 && <button className="btn sm" onClick={() => { const [file] = picked.values(); api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button>}
+            <span className="flex-1"></span>
+            {hasCommand(state.backend?.ping, "cleanup_preview") && <>
+              <select aria-label="Action for selected files" value={cleanupAction} onChange={(e) => setCleanupAction(e.target.value as CleanupAction)}>
+                <option value="trash">Move to {state.backend?.capabilities.trashLabel ?? "Trash"}</option>
+                <option value="moveToFolder">Move to review folder</option>
+                <option value="archive">Zip into archive</option>
+              </select>
+              {cleanupAction === "archive" && <input type="text" aria-label="Archive name" placeholder="Archive name" value={archiveName} onChange={(e) => setArchiveName(e.target.value)} />}
+              <button className="btn sm pri" disabled={cleanup.busy || !!cleanup.operationId || (cleanupAction === "archive" && !archiveName.trim())}
+                onClick={() => { if (scanId) void cleanup.preview(() => api.cleanupPreview({ scanId, fileIds: [...picked.keys()], action: cleanupAction, ...(cleanupAction === "archive" ? { archiveName: archiveName.trim() } : {}) })); }}>Preview…</button>
+            </>}
+            <button className="btn sm" onClick={() => setPicked(new Map())}>Clear</button>
+          </div>}
           {detail && <div ref={detailRef} tabIndex={-1} className="file-detail card mt-2">
             <FilePreview key={detail.file.id} large load={loadThumbnail} file={{
               id: detail.file.id, name: detail.file.name, kind: detail.file.fileKind, size: detail.file.sizeBytes,

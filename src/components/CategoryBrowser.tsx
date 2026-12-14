@@ -136,7 +136,7 @@ export function CategoryBrowser({ categories, kind, onKindChange, files, loading
         </div>
       ) : loading ? <p role="status">Loading files…</p> : files.length ? (
         <>
-          <div className={`file-grid file-grid-${viewSize}`}>
+          <div key={viewSize} className={`file-grid file-grid-${viewSize} file-grid-anim`}>
             {files.map((file) => (
               <button type="button" className="file-card" key={file.id} onClick={() => setSelectedId(file.id)}>
                 <FilePreview file={file} load={loadThumbnail} />

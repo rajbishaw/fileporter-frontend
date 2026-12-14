@@ -31,7 +31,7 @@ export function FileListView({ items, revision, selector = true, load }: {
 }
 
 function FileListCards({ items, size, load }: { items: FileListItem[]; size: FileViewSize; load: (id: string) => Promise<string | null> }) {
-  return <div className={`file-grid file-grid-${size} file-list-cards`}>
+  return <div key={size} className={`file-grid file-grid-${size} file-list-cards file-grid-anim`}>
     {items.map((item) => <FileListCard key={item.file.id} item={item} size={size} load={load} />)}
   </div>;
 }
@@ -42,7 +42,7 @@ function FileListCard({ item, size, load }: { item: FileListItem; size: FileView
   const compactPath = size === "small" && !!file.path && !!collapsePath;
   const compactActions = size === "small" && !!actions;
   const hasMore = compactPath || compactActions;
-  return <div className="file-card">
+  return <div className={`file-card${selected ? " selected" : ""}${onSelect ? " selectable" : ""}`}>
     <FilePreview file={file} folder={folder} load={load} />
     <div className={`file-card-body${hasMore ? " has-more" : ""}`}>
       {onSelect ? <label className="file-name file-select" title={file.name}>
