@@ -1000,3 +1000,33 @@ button.xfer-name:hover{text-decoration:underline;text-underline-offset:3px}
 .ov-storage .ov-bar i{transition:width .6s cubic-bezier(.33,1,.68,1)}
 .storage-reveal .ov-disk-bar i{transition:width 1.3s cubic-bezier(.33,1,.68,1) .65s}
 @media (prefers-reduced-motion:reduce){.storage-idle .ov-bar{clip-path:none}.storage-reveal .ov-bar,.storage-reveal .ov-legend li{animation:none}.storage-idle .ov-legend li{opacity:1}.ov-storage .ov-bar i,.storage-reveal .ov-disk-bar i{transition:none}}
+
+/* ---- Storage interactions, disk split, refresh ---- */
+.ov-storage-title-row{display:flex;align-items:center;gap:6px;min-height:22px}
+.ov-refresh{display:grid;place-items:center;width:22px;height:22px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink2);transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+.ov-refresh:hover:not(:disabled){border-color:var(--line2);background:var(--surf3);color:var(--ink)}
+.ov-refresh:disabled{cursor:progress}
+.ov-refresh.spinning svg{animation:ov-spin .9s linear infinite}
+@keyframes ov-spin{to{transform:rotate(360deg)}}
+.ov-refresh-status{font-size:11px;color:var(--ok);transition:opacity .2s ease}
+.ov-refresh-error{margin:-4px 0 12px}
+.ov-bar-track{position:relative}
+.ov-seg{display:block;min-width:0;height:100%;padding:0;border:0;transition:width .6s cubic-bezier(.33,1,.68,1),opacity .18s ease,filter .18s ease;cursor:default}
+.ov-seg:first-child{border-radius:6px 0 0 6px}.ov-seg:last-child{border-radius:0 6px 6px 0}
+.ov-bar.has-hover .ov-seg:not(.on){opacity:.4}
+.ov-seg.on{filter:brightness(1.15)}
+.ov-seg:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ov-storage .ov-bar{overflow:visible;height:12px}
+.ov-seg-tip{position:absolute;bottom:calc(100% + 10px);z-index:5;display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--raised);color:var(--ink);font-size:12px;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.4);transform:translateX(-50%);pointer-events:none;animation:ov-tip-in .16s ease-out}
+.ov-seg-tip b{font-weight:600}
+@keyframes ov-tip-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+.ov-disk{flex-wrap:wrap}
+.ov-disk-bar{display:flex;gap:2px;height:6px;background:transparent}
+.ov-disk-bar i.used{flex:none;border-radius:3px 0 0 3px;background:color-mix(in srgb,var(--ink2) 75%,var(--surf))}
+.ov-disk-bar i.free{flex:1;min-width:4px;border-radius:0 3px 3px 0;background:color-mix(in srgb,var(--ok) 55%,var(--sunken))}
+.ov-disk-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:12px;color:var(--ink2)}
+.ov-disk-legend b{color:var(--ink);font-weight:600}
+.ov-disk-legend .ov-swatch{display:inline-block;margin-right:5px;vertical-align:middle}
+.ov-swatch.used{background:color-mix(in srgb,var(--ink2) 75%,var(--surf))}
+.ov-swatch.free{background:color-mix(in srgb,var(--ok) 55%,var(--sunken))}
+@media (prefers-reduced-motion:reduce){.ov-refresh.spinning svg,.ov-seg-tip{animation:none}.ov-seg{transition:none}}

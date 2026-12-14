@@ -10,6 +10,7 @@ import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
 import { hasCommand } from "../backend/features";
+import { scanFolder } from "../backend/scans";
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { transferStateLabel } from "../lib/transfers";
@@ -99,15 +100,26 @@ const REVEAL_DURATION = 1700;
 /** Inverse of the reveal's ease-out (1 - (1 - t)^3): when the sweep reaches a given fraction of the bar. */
 const sweepTime = (fraction: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, fraction)));
 
-function StorageOverview({ overview, onCategories }: { overview: OverviewSummary; onCategories: () => void }) {
+function StorageOverview({ overview, onCategories, onRefresh }: { overview: OverviewSummary; onCategories: () => void; onRefresh: () => Promise<void> }) {
   const scan = overview.latestScan!;
   const panel = useRef<HTMLElement>(null);
   const [phase, setPhase] = useState<"idle" | "reveal" | "done">(() => revealedScans.has(scan.scanId) || reducedMotion() ? "done" : "idle");
+  const [replay, setReplay] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
+  const [hover, setHover] = useState<FileKind | null>(null);
+  const inFlight = useRef(false);
+  const revealStarted = useRef(0);
   useEffect(() => {
-    if (revealedScans.has(scan.scanId) || reducedMotion()) { setPhase("done"); return; }
+    if (reducedMotion()) { setPhase("done"); return; }
+    if (revealedScans.has(scan.scanId) && replay === 0) { setPhase("done"); return; }
+    // A rescan's own scan://completed refresh may already have started this reveal.
+    if (Date.now() - revealStarted.current < 700) return;
     setPhase("idle");
     let timer = 0;
     const start = () => {
+      revealStarted.current = Date.now();
       revealedScans.add(scan.scanId);
       setPhase("reveal");
       timer = window.setTimeout(() => setPhase("done"), REVEAL_DELAY + REVEAL_DURATION + 100);
@@ -117,7 +129,30 @@ function StorageOverview({ overview, onCategories }: { overview: OverviewSummary
     const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); start(); } }, { threshold: 0.3 });
     observer.observe(element);
     return () => { observer.disconnect(); window.clearTimeout(timer); };
-  }, [scan.scanId]);
+  }, [scan.scanId, replay]);
+  useEffect(() => {
+    if (!refreshedAt) return;
+    const timer = window.setTimeout(() => setRefreshedAt(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [refreshedAt]);
+
+  const refresh = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      await onRefresh();
+      setReplay((value) => value + 1);
+      setRefreshedAt(Date.now());
+    } catch (e) {
+      // Keep the values already on screen; only report the failure.
+      setRefreshError(toAppError(e).code === "E_INTERNAL" ? "Couldn’t refresh storage. The figures shown are from the last scan." : toAppError(e).message);
+    } finally {
+      inFlight.current = false;
+      setRefreshing(false);
+    }
+  };
 
   const categories = [...overview.categories].filter((c) => c.totalBytes > 0).sort((a, b) => b.totalBytes - a.totalBytes);
   const categoryBytes = categories.reduce((sum, c) => sum + c.totalBytes, 0);
@@ -127,46 +162,78 @@ function StorageOverview({ overview, onCategories }: { overview: OverviewSummary
   const segments = categories.map((c) => {
     const start = cumulative / base;
     cumulative += c.totalBytes;
-    return { ...c, width: (c.totalBytes / base) * 100, delay: REVEAL_DELAY + sweepTime(start) * REVEAL_DURATION };
+    const width = (c.totalBytes / base) * 100;
+    return { ...c, width, center: start * 100 + width / 2, share: c.totalBytes / base, delay: REVEAL_DELAY + sweepTime(start) * REVEAL_DURATION };
   });
+  const hovered = segments.find((c) => c.kind === hover);
   const disk = overview.folders.find((folder) => folder.folderId === scan.folderId && folder.available && folder.totalBytes);
-  const diskUsed = disk?.totalBytes !== undefined && disk.freeBytes !== undefined ? disk.totalBytes - disk.freeBytes : undefined;
+  const diskTotal = disk?.totalBytes;
+  const diskFree = disk?.freeBytes !== undefined && diskTotal ? Math.min(diskTotal, Math.max(0, disk.freeBytes)) : undefined;
+  const diskUsed = diskTotal !== undefined && diskFree !== undefined ? diskTotal - diskFree : undefined;
+  const usedPercent = diskUsed !== undefined && diskTotal ? (diskUsed / diskTotal) * 100 : undefined;
   const instant = phase === "done";
   const counting = phase === "reveal";
   const countProps = { instant, delay: counting ? REVEAL_DELAY : 0, duration: counting ? REVEAL_DURATION : 650 };
   const value = (n: number) => (phase === "idle" ? 0 : n);
+  const pct = (n: number) => (n > 0 && n < 0.01 ? "<1%" : `${Math.round(n * 100)}%`);
 
-  return <section ref={panel} className={`ov-panel ov-storage storage-${phase}`} aria-labelledby="ov-storage-title">
+  return <section ref={panel} className={`ov-panel ov-storage storage-${phase}`} aria-labelledby="ov-storage-title" aria-busy={refreshing}>
     <div className="ov-storage-head">
       <div>
-        <h2 id="ov-storage-title" className="ov-eyebrow">Storage · {scan.folderName}</h2>
+        <div className="ov-storage-title-row">
+          <h2 id="ov-storage-title" className="ov-eyebrow">Storage · {scan.folderName}</h2>
+          <button type="button" className={`ov-refresh${refreshing ? " spinning" : ""}`} onClick={() => { void refresh(); }} disabled={refreshing}
+            aria-label={refreshing ? "Refreshing storage information" : "Refresh storage information"} title="Refresh storage information">
+            <RefreshCw size={13} aria-hidden="true" />
+          </button>
+          <span className="ov-refresh-status" role="status">{refreshing ? "Rescanning…" : refreshedAt ? "Updated" : ""}</span>
+        </div>
         <div className="ov-storage-total"><Count value={value(scan.totalBytes)} format={fmt} {...countProps} /><span>in this folder</span></div>
       </div>
       <dl className="ov-figures">
         <div><dt>Files</dt><dd><Count value={value(scan.filesScanned)} {...countProps} /></dd></div>
         <div><dt>Folders</dt><dd><Count value={value(scan.foldersScanned)} {...countProps} /></dd></div>
-        {disk && <div><dt>Free on disk</dt><dd>{fmt(disk.freeBytes ?? 0)}</dd></div>}
+        {diskFree !== undefined && <div><dt>Free on disk</dt><dd>{fmt(diskFree)}</dd></div>}
       </dl>
     </div>
-    <div className="ov-bar-track">
-      <div className="ov-bar" role="img" aria-label={`Space by file type: ${categories.map((c) => `${CATEGORY_LABELS[c.kind]} ${fmt(c.totalBytes)}`).join(", ")}`}
+    {refreshError && <div className="op-banner err ov-refresh-error" role="alert"><div className="op-banner-body"><span>{refreshError}</span></div>
+      <button className="btn sm" disabled={refreshing} onClick={() => { void refresh(); }}>Try again</button>
+      <button className="op-dismiss" aria-label="Dismiss" onClick={() => setRefreshError(null)}>×</button></div>}
+    <div className="ov-bar-track" onMouseLeave={() => setHover(null)}>
+      <div className={`ov-bar${hover ? " has-hover" : ""}`} role="group" aria-label="Space by file type"
         style={{ animationDuration: `${REVEAL_DURATION}ms`, animationDelay: `${REVEAL_DELAY}ms` }}>
-        {segments.map((c) => <i key={c.kind} title={`${CATEGORY_LABELS[c.kind]} · ${fmt(c.totalBytes)}`} style={{ width: `${c.width}%`, background: KIND_COLORS[c.kind] }} />)}
+        {segments.map((c) => <button key={c.kind} type="button" className={`ov-seg${hover === c.kind ? " on" : ""}`}
+          style={{ width: `${c.width}%`, background: KIND_COLORS[c.kind] }}
+          aria-label={`${CATEGORY_LABELS[c.kind]}: ${fmt(c.totalBytes)}, ${pct(c.share)} of this folder, ${c.fileCount.toLocaleString()} files`}
+          onMouseEnter={() => setHover(c.kind)} onFocus={() => setHover(c.kind)} onBlur={() => setHover(null)}
+          onClick={() => setHover(hover === c.kind ? null : c.kind)} />)}
       </div>
+      {hovered && phase !== "idle" && <div key={hovered.kind} className="ov-seg-tip" role="tooltip" style={{ left: `${Math.min(88, Math.max(12, hovered.center))}%` }}>
+        <span className="ov-swatch" style={{ background: KIND_COLORS[hovered.kind] }} /><b>{CATEGORY_LABELS[hovered.kind]}</b>
+        <span>{fmt(hovered.totalBytes)} · {pct(hovered.share)}</span>
+        <span className="muted">{hovered.fileCount.toLocaleString()} {hovered.fileCount === 1 ? "file" : "files"}</span>
+      </div>}
     </div>
     <ul className="ov-legend">
       {segments.map((c) => <li key={c.kind} style={counting ? { animationDelay: `${Math.round(c.delay)}ms` } : undefined}>
-        <button type="button" onClick={onCategories}>
+        <button type="button" onClick={onCategories} onMouseEnter={() => setHover(c.kind)} onMouseLeave={() => setHover(null)}>
           <span className="ov-swatch" style={{ background: KIND_COLORS[c.kind] }} />
           {CATEGORY_LABELS[c.kind]} <b>{fmt(c.totalBytes)}</b> <span className="muted">{c.fileCount.toLocaleString()}</span>
         </button>
       </li>)}
     </ul>
-    {disk && diskUsed !== undefined && <div className="ov-disk">
-      <span>Disk</span>
-      <div className="ov-disk-bar"><i style={{ width: phase === "idle" ? "0%" : `${Math.min(100, Math.max(0, (diskUsed / disk.totalBytes!) * 100))}%` }} /></div>
-      <span className="muted">{fmt(diskUsed)} used of {fmt(disk.totalBytes!)}</span>
-    </div>}
+    {diskTotal !== undefined && diskUsed !== undefined && diskFree !== undefined && usedPercent !== undefined ? <div className="ov-disk">
+      <span className="ov-disk-label">Disk</span>
+      <div className="ov-disk-bar" role="img" aria-label={`Disk: ${fmt(diskUsed)} used, ${fmt(diskFree)} available of ${fmt(diskTotal)}`}>
+        <i className="used" style={{ width: phase === "idle" ? "0%" : `${diskFree > 0 ? Math.min(usedPercent, 99) : 100}%` }} />
+        {diskFree > 0 && <i className="free" />}
+      </div>
+      <span className="ov-disk-legend">
+        <span><span className="ov-swatch used" />Used <b>{fmt(diskUsed)}</b> ({Math.round(usedPercent)}%)</span>
+        <span><span className="ov-swatch free" />Available <b>{fmt(diskFree)}</b> ({Math.max(0, 100 - Math.round(usedPercent))}%)</span>
+        <span className="muted">of {fmt(diskTotal)}</span>
+      </span>
+    </div> : <div className="ov-disk"><span className="ov-disk-label">Disk</span><span className="muted small">Disk space isn’t available for this folder.</span></div>}
   </section>;
 }
 
@@ -210,6 +277,16 @@ export function LiveOverview() {
     return () => { active = false; off(); };
   }, [ping]);
 
+  /** Rescans the folder for current category sizes, then reloads the summary (which includes fresh disk space). */
+  const refreshStorage = async () => {
+    const folderId = summary.data?.latestScan?.folderId;
+    if (!folderId) throw { code: "E_NOT_FOUND", message: "There’s no scanned folder to refresh.", retryable: false };
+    await scanFolder(folderId);
+    const next = await api.overviewSummary();
+    generation.current++;
+    setSummary({ data: next });
+  };
+
   const o = summary.data;
   const scan = o?.latestScan;
 
@@ -251,7 +328,7 @@ export function LiveOverview() {
           <button className="btn pri" onClick={() => go("scan")}>Scan a folder</button>
         </section>
       ) : (
-        <StorageOverview overview={o!} onCategories={() => go("categories")} />
+        <StorageOverview overview={o!} onCategories={() => go("categories")} onRefresh={refreshStorage} />
       )}
 
       {scan && <section aria-labelledby="ov-insights-title">
