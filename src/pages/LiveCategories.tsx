@@ -7,6 +7,7 @@ import type { FileKind } from "@bindings/FileKind";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { OpCompleted } from "@bindings/OpCompleted";
 import type { OpProgress } from "@bindings/OpProgress";
+import type { OrganizeLayout } from "@bindings/OrganizeLayout";
 import type { Plan } from "@bindings/Plan";
 import type { ScanSummary } from "@bindings/ScanSummary";
 import { api } from "../backend/api";
@@ -32,6 +33,10 @@ export function LiveCategories() {
   const [destination, setDestination] = useState("");
   const [previewKind, setPreviewKind] = useState<FileKind | "">("");
   const [policy, setPolicy] = useState<ConflictPolicy>("keepBoth");
+  const [layout, setLayout] = useState<OrganizeLayout>("type");
+  const [excludeText, setExcludeText] = useState("");
+  const [excludePaths, setExcludePaths] = useState<string[]>([]);
+  const [includeProjects, setIncludeProjects] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -154,6 +159,9 @@ export function LiveCategories() {
         conflictPolicy: policy,
         ...(destination ? { destFolderId: destination } : {}),
         ...(previewKind ? { kinds: [previewKind] } : {}),
+        ...(layout === "date" ? { layout } : {}),
+        ...(excludePaths.length ? { excludePaths } : {}),
+        ...(includeProjects ? { includeProjects } : {}),
       }).then(loadPlanActions).then((next) => {
         if (!active) return;
         setPlan(next);
@@ -164,7 +172,7 @@ export function LiveCategories() {
       }).catch((e: unknown) => { if (active) setError(toAppError(e)); })
       .finally(() => { if (active) setPreviewLoading(false); });
     return () => { active = false; };
-  }, [scan, policy, destination, previewKind, filesRevision, previewRevision, operationId]);
+  }, [scan, policy, destination, previewKind, layout, excludePaths, includeProjects, filesRevision, previewRevision, operationId]);
 
   const preview = () => {
     setError(null);
@@ -273,6 +281,16 @@ export function LiveCategories() {
               <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option>
             </select>
           </label>
+          <label className="category-field" htmlFor="organize-layout"><span>Sort into</span>
+            <select id="organize-layout" value={layout} disabled={busy || !!operationId} onChange={(e) => { setLayout(e.target.value as OrganizeLayout); setPlan(null); }}>
+              <option value="type">Folders by type</option><option value="date">Folders by date (YYYY/MM Month)</option>
+            </select>
+          </label>
+          <form className="category-field" onSubmit={(e) => { e.preventDefault(); setExcludePaths(excludeText.split(",").map((value) => value.trim()).filter(Boolean)); setPlan(null); }}>
+            <label htmlFor="organize-exclude"><span>Leave out folders</span></label>
+            <input id="organize-exclude" type="text" placeholder="Work/Clients, Taxes" value={excludeText} disabled={busy || !!operationId} onChange={(e) => setExcludeText(e.target.value)}
+              onBlur={() => { const next = excludeText.split(",").map((value) => value.trim()).filter(Boolean); if (next.join(",") !== excludePaths.join(",")) { setExcludePaths(next); setPlan(null); } }} />
+          </form>
           <button className="btn pri category-action" disabled={busy || !!operationId} onClick={() => { if (plan) setSuggestionsOpen(true); else preview(); }}>Preview organization…</button>
         </div>
       </div>
@@ -307,6 +325,10 @@ export function LiveCategories() {
         {!previewLoading && !plan && !operationId && <p role="status">Organization suggestions are unavailable. <button className="btn sm" onClick={preview}>Try again</button></p>}
         <SuggestionsSummary count={suggestedFiles.size}
           bytes={scannedFiles.filter((file) => suggestedFiles.has(file.id)).reduce((total, file) => total + file.sizeBytes, 0)} />
+        {plan && (!!plan.skippedProjects || includeProjects) && <div className="banner info">
+          {includeProjects ? "Code projects are included in this preview." : `${plan.skippedProjects} code ${plan.skippedProjects === 1 ? "project was" : "projects were"} left out so their files stay together.`}
+          <button className="btn sm" disabled={busy || !!operationId} onClick={() => { setIncludeProjects(!includeProjects); setPlan(null); }}>{includeProjects ? "Leave projects out" : "Include them"}</button>
+        </div>}
         {plan && !completePreview && <div className="banner err">The backend returned an incomplete preview. Applying is disabled.</div>}
         {plan && !scannedFilesLoading && !matchedPreview && <div className="banner err">Some previewed files are missing from the scan results. Refresh the scan before applying.</div>}
         {plan && expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={preview}>Preview again</button></div>}

@@ -5,9 +5,14 @@ import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { Rule } from "@bindings/Rule";
 import type { RuleAction } from "@bindings/RuleAction";
 import type { RuleCondition } from "@bindings/RuleCondition";
+import type { RuleMatch } from "@bindings/RuleMatch";
+import type { RuleSuggestion } from "@bindings/RuleSuggestion";
+import type { RuleTrigger } from "@bindings/RuleTrigger";
 import type { ScanSummary } from "@bindings/ScanSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
+import { onBackendEvent } from "../backend/events";
+import { errorDetail } from "../lib/duplicates";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import { PlanCard, PlanStatus, usePlanFlow } from "./LivePlan";
@@ -28,6 +33,10 @@ function condText(c: RuleCondition) {
     case "kind": return `Kind is ${c.values.join(", ")}`;
     default: return `${COND[c.type].label[0].toUpperCase()}${COND[c.type].label.slice(1)} “${c.values.join(", ")}”`;
   }
+}
+
+export function triggerText(t: RuleTrigger) {
+  return t.type === "daily" ? `Daily at ${t.time}` : t.type === "onChange" ? "When files change" : "Manually";
 }
 
 function actText(a: RuleAction, folders: GrantedFolder[]) {
@@ -51,6 +60,9 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   const [folderId, setFolderId] = useState(action && action.type !== "rename" ? action.destFolderId : scanFolderId ?? usable[0]?.id ?? "");
   const [dest, setDest] = useState(action && action.type !== "rename" ? action.destination.join(" / ") : "");
   const [pattern, setPattern] = useState(action?.type === "rename" ? action.pattern : "{date} {name}");
+  const [match, setMatch] = useState<RuleMatch>(rule?.match ?? "all");
+  const [triggerType, setTriggerType] = useState<RuleTrigger["type"]>(rule?.trigger.type ?? "manual");
+  const [time, setTime] = useState(rule?.trigger.type === "daily" ? rule.trigger.time : "09:00");
   const [error, setError] = useState<AppError | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -64,9 +76,10 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
       : { type: act, destFolderId: folderId, destination: dest.split(/\s*[/›\\]\s*/).filter(Boolean) };
     // Keep any extra conditions the rule already had (the editor shows the first).
     const conditions = [condition, ...(rule?.conditions.slice(1) ?? [])];
+    const trigger: RuleTrigger = triggerType === "daily" ? { type: "daily", time } : { type: triggerType };
     setSaving(true);
     try {
-      await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, match: rule?.match ?? "all", conditions, action: nextAction, trigger: rule?.trigger ?? { type: "manual" }, order: rule?.order ?? 0 });
+      await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, match, conditions, action: nextAction, trigger, order: rule?.order ?? 0 });
       onSaved();
     } catch (e) {
       setError(toAppError(e));
@@ -82,7 +95,8 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
       <div className="fld"><label htmlFor="rule-cond">When a file…</label><div className="row">
         <select id="rule-cond" value={type} onChange={(e) => setType(e.target.value as CondType)}>{Object.entries(COND).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}</select>
         <input type="text" aria-label="Condition value" value={value} placeholder={COND[type].hint} onChange={(e) => setValue(e.target.value)} />
-      </div>{(rule?.conditions.length ?? 0) > 1 && <p className="small muted">This rule has {rule!.conditions.length - 1} more condition(s), which are kept.</p>}</div>
+      </div>{(rule?.conditions.length ?? 0) > 1 && <><p className="small muted">This rule has {rule!.conditions.length - 1} more condition(s), which are kept.</p>
+        <label className="row small">Match <select aria-label="How conditions combine" value={match} onChange={(e) => setMatch(e.target.value as RuleMatch)}><option value="all">all conditions</option><option value="any">any condition</option></select></label></>}</div>
       <div className="fld"><label htmlFor="rule-act">Then…</label><select id="rule-act" value={act} onChange={(e) => setAct(e.target.value as RuleAction["type"])}><option value="move">Move to</option><option value="copy">Copy to</option><option value="rename">Rename using pattern</option></select></div>
       {act !== "rename"
         ? <div className="fld"><label htmlFor="rule-folder">Destination</label><div className="row">
@@ -90,6 +104,11 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
             <input type="text" aria-label="Subfolders" value={dest} placeholder="Finance / Receipts" onChange={(e) => setDest(e.target.value)} />
           </div><p className="small muted">A granted folder, then subfolders inside it (created when needed).</p></div>
         : <div className="fld"><label htmlFor="rule-pattern">Pattern</label><input id="rule-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} /><p className="small muted">Use {"{name}"}, {"{ext}"}, {"{date}"} (yyyy-mm-dd) and {"{n}"} (1, 2, 3…). The extension is kept if you leave out {"{ext}"}.</p></div>}
+      <div className="fld"><label htmlFor="rule-trigger">Run</label><div className="row">
+        <select id="rule-trigger" value={triggerType} onChange={(e) => setTriggerType(e.target.value as RuleTrigger["type"])}><option value="manual">Only when I preview it</option><option value="onChange">When files change</option><option value="daily">Every day at</option></select>
+        {triggerType === "daily" && <input type="time" aria-label="Time of day" value={time} onChange={(e) => setTime(e.target.value)} />}
+      </div>{triggerType !== "manual" && <p className="small muted">Triggered rules rescan the folder and only suggest changes. You still review and apply them.</p>}
+      {error && errorDetail(error, "field") === "trigger" && <p className="small" role="alert" style={{ color: "var(--err)" }}>Enter a time like 09:00.</p>}</div>
       {error && <p className="small" role="alert" style={{ color: "var(--err)" }}>{error.message}{error.code !== "E_INVALID_INPUT" && ` (${error.code})`}</p>}
       <div className="row"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={saving} onClick={() => { void save(); }}>Save rule</button></div>
     </div>
@@ -104,14 +123,64 @@ export function LiveRules() {
   const [policy, setPolicy] = useState<ConflictPolicy>("keepBoth");
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [deleting, setDeleting] = useState<Rule | null>(null);
-  const flow = usePlanFlow();
+  const [suggestions, setSuggestions] = useState<RuleSuggestion[]>([]);
+  const [applying, setApplying] = useState<string | null>(null);
+  const flow = usePlanFlow((result) => {
+    if (applying) setSuggestions((items) => items.filter((item) => item.planId !== applying));
+    setApplying(null);
+    if (result.status !== "completed") toast(`Rule finished: ${result.status}`);
+  });
   const { setError } = flow;
 
   const reload = useCallback(async () => {
     const [list, granted] = await Promise.all([api.rulesList(), api.foldersList()]);
-    setRules(list);
+    setRules([...list].sort((a, b) => a.order - b.order));
     setFolders(granted);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.rulesSuggestions().then((items) => { if (active) setSuggestions(items); })
+      .catch((e: unknown) => { if (active) setError(toAppError(e)); });
+    const off = onBackendEvent((event) => {
+      if (event.name !== "rule://suggested") return;
+      const now = new Date();
+      const item: RuleSuggestion = { ...event.payload, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 86_400_000).toISOString() };
+      setSuggestions((items) => [...items.filter((existing) => existing.ruleId !== item.ruleId), item]);
+    });
+    return () => { active = false; off(); };
+  }, [setError]);
+
+  const reviewSuggestion = (item: RuleSuggestion) => {
+    void flow.preview(async () => {
+      const page = await api.planActions({ planId: item.planId, limit: 500 });
+      return {
+        planId: item.planId, kind: "rule", title: `${item.ruleName}: ${item.actionCount} ${item.actionCount === 1 ? "file" : "files"} to tidy`,
+        actions: page.items, nextActionsCursor: page.nextCursor, actionCount: item.actionCount,
+        conflictCount: page.items.filter((action) => action.conflict).length,
+        totalBytes: page.items.reduce((total, action) => total + action.sizeBytes, 0),
+        needsReplaceConfirmation: page.items.some((action) => action.conflict?.policy === "replace"),
+        createdAt: item.createdAt, expiresAt: item.expiresAt,
+      };
+    });
+  };
+  const applySuggestion = (item: RuleSuggestion) => {
+    setApplying(item.planId);
+    void flow.applyPlan(item.planId);
+  };
+  const move = async (index: number, delta: number) => {
+    if (!rules) return;
+    const next = [...rules];
+    const [moved] = next.splice(index, 1);
+    next.splice(index + delta, 0, moved);
+    setRules(next);
+    try {
+      setRules(await api.rulesReorder({ ids: next.map((rule) => rule.id!) }).then((list) => [...list].sort((a, b) => a.order - b.order)));
+    } catch (e) {
+      setError(toAppError(e));
+      await reload().catch(() => {});
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -154,6 +223,11 @@ export function LiveRules() {
   return (
     <>
       <PlanStatus flow={flow} runningLabel="Applying rule" />
+      {suggestions.filter((item) => Date.parse(item.expiresAt) > Date.now()).map((item) => <div className="banner info" key={item.planId}>
+        <div className="flex-1">Rule <b>{item.ruleName}</b> has {item.actionCount} {item.actionCount === 1 ? "file" : "files"} to tidy.</div>
+        <button className="btn sm" disabled={busy} onClick={() => reviewSuggestion(item)}>Review</button>
+        <button className="btn sm pri" disabled={busy} onClick={() => applySuggestion(item)}>Apply</button>
+      </div>)}
       {editing && <RuleEditor
         rule={editing === "new" ? null : editing}
         folders={folders}
@@ -167,18 +241,24 @@ export function LiveRules() {
         : <>
           <div className="row mb-3">
             <button className="btn pri" disabled={!!editing} onClick={() => setEditing("new")}>＋ New rule</button>
+            <span className="small muted">Earlier rules win when triggered rules match the same file.</span>
             <span className="flex-1"></span>
             {scan ? <span className="small muted">Preview runs on your last scan of <b>{scan.folderName}</b>.</span> : <span className="small muted">Scan a folder to preview a rule. <button className="btn sm" onClick={() => go("scan")}>Scan</button></span>}
             <select aria-label="Conflict handling" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
           </div>
           <div className="card table-card p-0"><table>
-            <thead><tr><th className="w-[60px]">On</th><th>Rule</th><th>When</th><th>Then</th><th className="w-[250px]"></th></tr></thead>
-            <tbody>{rules.map((r) => (
+            <thead><tr><th className="w-[60px]">On</th><th className="w-[70px]">Order</th><th>Rule</th><th>When</th><th>Then</th><th>Runs</th><th className="w-[250px]"></th></tr></thead>
+            <tbody>{rules.map((r, index) => (
               <tr key={r.id}>
                 <td><button className={`toggle ${r.enabled ? "on" : ""}`} aria-pressed={r.enabled} aria-label={`Enable ${r.name}`} onClick={() => { void toggle(r); }}></button></td>
+                <td><div className="row">
+                  <button className="btn sm" aria-label={`Move ${r.name} up`} disabled={busy || index === 0} onClick={() => { void move(index, -1); }}>↑</button>
+                  <button className="btn sm" aria-label={`Move ${r.name} down`} disabled={busy || index === rules.length - 1} onClick={() => { void move(index, 1); }}>↓</button>
+                </div></td>
                 <td><b>{r.name}</b></td>
-                <td className="small">{r.conditions.map(condText).join(" and ")}</td>
+                <td className="small">{r.conditions.map(condText).join(r.match === "any" ? " or " : " and ")}</td>
                 <td className="small">{actText(r.action, folders)}</td>
+                <td className="small">{triggerText(r.trigger)}</td>
                 <td><div className="row justify-end">
                   <button className="btn sm" disabled={busy} onClick={() => setEditing(r)}>Edit</button>
                   <button className="btn sm" disabled={busy} onClick={() => setDeleting(r)}>Delete</button>

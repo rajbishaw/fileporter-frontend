@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import type { AppError } from "@bindings/AppError";
-import type { Device } from "@bindings/Device";
-import type { OperationSummary } from "@bindings/OperationSummary";
-import type { ScanSummary } from "@bindings/ScanSummary";
+import type { OverviewSummary } from "@bindings/OverviewSummary";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
 import { DashboardCard } from "../components/DashboardCard";
 import { fmt } from "../lib/format";
+import { transferStateLabel } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
 
-/** One card's data: loaded on its own, so one failing call never hides the rest. */
+/** Data loaded on its own, so one failing call never hides the rest. */
 type Slot<T> = { data?: T; error?: AppError };
 
 async function load<T>(p: Promise<T>): Promise<Slot<T>> {
@@ -27,10 +26,7 @@ const Failed = ({ e }: { e?: AppError }) =>
 
 export function LiveOverview() {
   const { go } = useApp();
-  const [scan, setScan] = useState<Slot<ScanSummary | null>>({});
-  const [dupes, setDupes] = useState<Slot<{ groupCount: number; fileCount: number; recoverableBytes: number } | null>>({});
-  const [devices, setDevices] = useState<Slot<Device[]>>({});
-  const [history, setHistory] = useState<Slot<OperationSummary[]>>({});
+  const [summary, setSummary] = useState<Slot<OverviewSummary>>({});
   const [transfers, setTransfers] = useState<Slot<TransferSummary[]>>({});
   const [loading, setLoading] = useState(true);
 
@@ -39,20 +35,13 @@ export function LiveOverview() {
     let generation = 0;
     const refresh = async () => {
       const gen = ++generation;
-      const [latest, nearby, recent, recentTransfers] = await Promise.all([
-        load(api.scansLatest()),
-        load(api.devicesList()),
-        load(api.historyList({ limit: 5 }).then((p) => p.items)),
+      const [overview, recentTransfers] = await Promise.all([
+        load(api.overviewSummary()),
         load(api.transfersList({ limit: 5 }).then((p) => p.items)),
       ]);
-      const scanId = latest.data?.scanId;
-      const dup = scanId ? await load(api.duplicatesList({ scanId, limit: 1 })) : { data: null };
       if (!active || gen !== generation) return;
-      setScan(latest);
-      setDevices(nearby);
-      setHistory(recent);
+      setSummary(overview);
       setTransfers(recentTransfers);
-      setDupes(dup);
       setLoading(false);
     };
     void refresh();
@@ -66,42 +55,61 @@ export function LiveOverview() {
 
   if (loading) return <p>Loading overview…</p>;
 
-  // Paired = trusted, whether online now ("trusted") or not ("unavailable").
-  const paired = (devices.data ?? []).filter((d) => d.state === "trusted" || d.state === "unavailable");
-  const online = paired.filter((d) => d.state === "trusted").length;
-  const s = scan.data;
-  const d = dupes.data;
-  const duplicateFileCount = d?.fileCount ?? 0;
-  const recoverableBytes = d?.recoverableBytes ?? 0;
-  const last = transfers.data?.[0];
+  const o = summary.data;
+  const s = o?.latestScan;
+  const d = o?.duplicates;
+  const last = o?.lastTransfer;
+  const lifetime = o?.lifetime;
 
   return (
     <>
+      {summary.error && <div className="banner err" role="alert">Couldn't load the overview: {summary.error.message} ({summary.error.code})</div>}
       <div className="dashboard-grid">
         <DashboardCard title="Files scanned" value={s ? s.filesScanned.toLocaleString() : "—"}
-          description={scan.error ? <Failed e={scan.error} /> : s ? `${s.folderName} · ${fmt(s.totalBytes)}` : "No folder scanned yet"}
-          action={<button className="btn sm pri" onClick={() => go("scan")}>{s ? "Browse files" : "Scan a folder"}</button>} />
+          description={s ? `${s.folderName} · ${fmt(s.totalBytes)}${s.stale ? " · files changed since this scan" : ""}` : "No folder scanned yet"}
+          action={<button className="btn sm pri" onClick={() => go("scan")}>{s ? (s.stale ? "Rescan" : "Browse files") : "Scan a folder"}</button>} />
         <DashboardCard title="Duplicate groups" value={d && d.groupCount > 0 ? d.groupCount.toLocaleString() : "—"}
-          description={dupes.error ? <Failed e={dupes.error} /> : !s ? "Scan a folder first" : d && d.groupCount > 0 ? `${fmt(recoverableBytes)} you could free · ${duplicateFileCount.toLocaleString()} files` : "Not checked yet, or none found"}
+          description={!s ? "Scan a folder first" : !d ? "Not checked yet" : d.groupCount > 0 ? `${fmt(d.recoverableBytes)} you could free · ${d.fileCount.toLocaleString()} files` : "None found"}
           action={<button className="btn sm" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>} />
-        <DashboardCard title="Paired computers" value={devices.error ? "—" : paired.length}
-          description={devices.error ? <Failed e={devices.error} /> : paired.length ? `${online} online now · ${paired.map((p) => p.name).join(", ")}` : "None paired yet"}
+        <DashboardCard title="Paired computers" value={o ? o.devices.paired : "—"}
+          description={o ? (o.devices.paired ? `${o.devices.online} online now` : "None paired yet") : <Failed e={summary.error} />}
           action={<button className="btn sm pri" onClick={() => go("devices")}>Nearby devices</button>} />
         <DashboardCard title="Last transfer" value={last ? (last.direction === "sent" ? "Sent" : "Received") : "—"}
-          description={transfers.error ? <Failed e={transfers.error} /> : last ? `${last.fileCount} ${last.fileCount === 1 ? "file" : "files"} · ${fmt(last.totalBytes)} · ${last.state}` : "No transfers yet"}
+          description={last ? `${last.fileCount} ${last.fileCount === 1 ? "file" : "files"} · ${fmt(last.totalBytes)} · ${transferStateLabel(last.state, last.reason)}` : "No transfers yet"}
           action={<button className="btn sm" onClick={() => go("send")}>Send files</button>} />
       </div>
+
+      {lifetime && <div className="card row mt-4">
+        <b>So far FilePorter has</b>
+        <span>freed <b>{fmt(lifetime.bytesFreed)}</b></span>
+        <span>· removed <b>{lifetime.duplicatesRemoved.toLocaleString()}</b> duplicates</span>
+        <span>· organised <b>{lifetime.filesOrganised.toLocaleString()}</b> files</span>
+      </div>}
+
+      {!!o?.folders.length && <>
+        <h2 className="sect mt-4">Disk space</h2>
+        <div className="card">
+          {o.folders.map((folder) => {
+            const used = folder.totalBytes && folder.freeBytes !== undefined ? folder.totalBytes - folder.freeBytes : undefined;
+            const percent = used !== undefined && folder.totalBytes ? Math.min(100, (used / folder.totalBytes) * 100) : 0;
+            return <div className="py-2" key={folder.folderId}>
+              <div className="row"><b className="flex-1">{folder.displayName}</b>
+                <span className="small muted">{!folder.available ? "Unavailable" : folder.freeBytes !== undefined && folder.totalBytes ? `${fmt(folder.freeBytes)} free of ${fmt(folder.totalBytes)}` : "Free space unknown"}</span></div>
+              {folder.available && used !== undefined && <div className="bar mt-2" role="progressbar" aria-label={`${folder.displayName} disk usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><i style={{ width: `${percent}%` }}></i></div>}
+            </div>;
+          })}
+        </div>
+      </>}
 
       <div className="grid g2 mt-4">
         <div>
           <h2 className="sect">Recent activity</h2>
           <div className="card">
-            <Failed e={history.error} />
-            {history.data?.length ? history.data.map((entry) => (
+            {o?.recentHistory.length ? o.recentHistory.map((entry) => (
               <div className="row py-2" key={entry.operationId}>
                 <b className="flex-1">{entry.title}</b><span className="small muted">{entry.status} · {entry.detail}</span>
               </div>
-            )) : !history.error && <p className="small muted">No operations yet.</p>}
+            )) : o && <p className="small muted">No operations yet.</p>}
             <button className="btn sm mt-2" onClick={() => go("history")}>View history</button>
           </div>
         </div>
@@ -112,7 +120,7 @@ export function LiveOverview() {
             {transfers.data?.length ? transfers.data.map((entry) => (
               <div className="row py-2" key={entry.transferId}>
                 <b className="flex-1">{entry.title}</b>
-                <span className="small muted">{entry.direction === "sent" ? "to" : "from"} {entry.deviceName} · {entry.state}</span>
+                <span className="small muted">{entry.direction === "sent" ? "to" : "from"} {entry.deviceName} · {transferStateLabel(entry.state, entry.reason)}</span>
               </div>
             )) : !transfers.error && <p className="small muted">No transfers yet.</p>}
             <button className="btn sm mt-2" onClick={() => go("transfers")}>View transfers</button>

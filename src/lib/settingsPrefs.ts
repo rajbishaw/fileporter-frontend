@@ -77,6 +77,9 @@ export function changedBackendSettings(saved: Settings, draft: Settings): Settin
   if (stable(exclusions(draft.duplicateExclusions)) !== stable(exclusions(saved.duplicateExclusions))) {
     patch.duplicateExclusions = exclusions(draft.duplicateExclusions);
   }
-  if (stable(draft.categoryExtensions) !== stable(saved.categoryExtensions)) patch.categoryExtensions = draft.categoryExtensions;
+  const categories = (value: Settings["categoryExtensions"] | undefined) => Object.fromEntries(Object.entries(value ?? {})
+    .map(([kind, extensions]) => [kind, (extensions ?? []).map((item) => item.trim()).filter(Boolean)] as const)
+    .filter(([, extensions]) => extensions.length)) as Settings["categoryExtensions"];
+  if (stable(categories(draft.categoryExtensions)) !== stable(categories(saved.categoryExtensions))) patch.categoryExtensions = categories(draft.categoryExtensions);
   return patch as SettingsPatch;
 }

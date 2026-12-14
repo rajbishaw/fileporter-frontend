@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { DuplicateAction } from "@bindings/DuplicateAction";
+import type { FileKind } from "@bindings/FileKind";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { PathDisplayMode } from "@bindings/PathDisplayMode";
 import type { Settings } from "@bindings/Settings";
@@ -11,6 +12,7 @@ import { toAppError } from "../backend/call";
 import { SettingsActions } from "../components/SettingsActions";
 import { Kbd } from "../components/ui";
 import { saveTheme } from "../data/themes";
+import { CATEGORY_LABELS } from "../lib/categoryFiles";
 import { modKey } from "../lib/format";
 import { changedBackendSettings } from "../lib/settingsPrefs";
 import { kbpsToMegabytesPerSecond, megabytesPerSecondToKbps } from "../lib/transfers";
@@ -208,6 +210,33 @@ export function LiveSettings() {
           </div>
         </>
       )}
+      {draft && <div className="card">
+        <b>Files and history</b>
+        <label className="row mt-2"><input type="checkbox" checked={draft.watchFolders} disabled={busy} onChange={(e) => change({ watchFolders: e.target.checked })} /> Watch scanned folders for changes</label>
+        <p className="small muted">FilePorter tells you when files change after a scan, and rules set to run on change can suggest tidying.</p>
+        <div className="fld mt-2.5">
+          <label htmlFor="history-retention">Keep file-by-file history for (days)</label>
+          <input id="history-retention" type="number" min={0} disabled={busy} value={draft.historyRetentionDays}
+            onChange={(e) => change({ historyRetentionDays: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+          <span className="small muted">0 keeps everything. Older operations stay listed but can’t be undone.</span>
+        </div>
+        <b>File categories</b>
+        <p className="small muted">Add extensions to a category (comma-separated, e.g. heic, raw). Changes apply from the next scan.</p>
+        {(Object.keys(CATEGORY_LABELS) as FileKind[]).filter((kind) => kind !== "other").map((kind) => (
+          <div className="fld" key={kind}>
+            <label htmlFor={`category-${kind}`}>{CATEGORY_LABELS[kind]}</label>
+            <input id={`category-${kind}`} type="text" disabled={busy} placeholder="Default extensions"
+              value={(draft.categoryExtensions[kind] ?? []).join(", ")}
+              onChange={(e) => {
+                const values = e.target.value.split(",").map((value) => value.trim().replace(/^\./, "").toLowerCase()).filter((value, index, all) => value || index === all.length - 1);
+                const next = { ...draft.categoryExtensions };
+                if (values.some(Boolean) || e.target.value.includes(",")) next[kind] = values; else delete next[kind];
+                change({ categoryExtensions: next });
+              }} />
+          </div>
+        ))}
+        <button className="btn sm" disabled={busy || !Object.keys(draft.categoryExtensions).length} onClick={() => change({ categoryExtensions: {} })}>Reset categories to defaults</button>
+      </div>}
       <div className="card">
         <b>Folder access</b>
         <p className="small muted">Folder access changes take effect immediately.</p>

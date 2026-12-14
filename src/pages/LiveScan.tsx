@@ -7,7 +7,7 @@ import type { FileSortKey } from "@bindings/FileSortKey";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import { api } from "../backend/api";
 import { isAppError } from "../backend/call";
-import { track } from "../backend/events";
+import { onBackendEvent, track } from "../backend/events";
 import { FileListView } from "../components/FileListView";
 import { FilePreview } from "../components/FileVisuals";
 import { EmptyBox } from "../components/ui";
@@ -42,6 +42,12 @@ export function LiveScan() {
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [folderId, setFolderId] = useState("");
   const [includeHidden, setIncludeHidden] = useState(false);
+  const [total, setTotal] = useState<number>();
+  const [minMb, setMinMb] = useState("");
+  const [maxMb, setMaxMb] = useState("");
+  const [after, setAfter] = useState("");
+  const [before, setBefore] = useState("");
+  const [changedFolder, setChangedFolder] = useState<string | null>(null);
 
   useEffect(() => {
     if (!detail) return;
@@ -65,6 +71,23 @@ export function LiveScan() {
   }, [update]);
 
   const scanId = scan.summary?.scanId;
+  const scanFolderId = scan.summary?.folderId;
+  useEffect(() => { setChangedFolder(null); }, [scanId]);
+  useEffect(() => onBackendEvent((event) => {
+    if (event.name === "folder://changed" && event.payload.folderId === scanFolderId) setChangedFolder(event.payload.folderId);
+  }), [scanFolderId]);
+  const stale = !!scan.summary && (scan.summary.stale || changedFolder === scan.summary.folderId);
+  const megabytes = (value: string) => value.trim() && Number.isFinite(Number(value)) ? Math.round(Number(value) * 1e6) : undefined;
+  const filters = useMemo(() => {
+    const min = megabytes(minMb);
+    const max = megabytes(maxMb);
+    return {
+      ...(min !== undefined ? { minSize: min } : {}),
+      ...(max !== undefined ? { maxSize: max } : {}),
+      ...(after ? { modifiedAfter: new Date(`${after}T00:00:00`).toISOString() } : {}),
+      ...(before ? { modifiedBefore: new Date(`${before}T23:59:59.999`).toISOString() } : {}),
+    };
+  }, [minMb, maxMb, after, before]);
   const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
   useEffect(() => {
@@ -74,9 +97,10 @@ export function LiveScan() {
     setError(null);
     api.filesList({
       scanId, limit: 50, sort, direction: descending ? "desc" : "asc",
-      ...(kind ? { kind } : {}), ...(query ? { query } : {}), ...(cursor ? { cursor } : {}),
+      ...(kind ? { kind } : {}), ...(query ? { query } : {}), ...(cursor ? { cursor } : {}), ...filters,
     }).then((page) => {
       if (!active) return;
+      if (!cursor) setTotal(page.total);
       setItems(page.items);
       setNextCursor(page.nextCursor);
     }).catch((e: unknown) => {
@@ -103,7 +127,7 @@ export function LiveScan() {
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [scanId, scan.status, query, kind, sort, descending, cursor, update]);
+  }, [scanId, scan.status, query, kind, sort, descending, cursor, filters, update]);
 
   const follow = (operationId: string) => {
     update((s) => {
@@ -142,13 +166,13 @@ export function LiveScan() {
     setCursors([undefined]);
   };
 
-  const start = async (chooseNewFolder = false) => {
+  const start = async (chooseNewFolder = false, rescanId?: string) => {
     if (busy || scan.status === "scanning") return;
     setBusy(true);
     setError(null);
     setStartError(null);
     try {
-      let selectedId = chooseNewFolder ? "" : folderId;
+      let selectedId = rescanId ?? (chooseNewFolder ? "" : folderId);
       retryNewFolder.current = !selectedId;
       if (!selectedId) {
         const { folder } = await api.foldersGrant({ title: "Choose a folder to scan" });
@@ -256,6 +280,7 @@ export function LiveScan() {
               {scan.skipped > 0 && ` · ${scan.skipped} entries skipped`}
             </div>
           </div>
+          {stale && <div className="banner warn" role="status">Files changed since this scan. <button className="btn sm" disabled={busy} onClick={() => { void start(false, scan.summary!.folderId); }}>Rescan</button></div>}
           <div className="row mb-3">
             <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
             <select aria-label="Filter by type" value={kind} onChange={(e) => { setKind(e.target.value as FileKind | ""); setCursors([undefined]); }}>
@@ -263,12 +288,23 @@ export function LiveScan() {
               {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
             <select aria-label="Sort files" value={sort} onChange={(e) => { setSort(e.target.value as FileSortKey); setCursors([undefined]); }}>
-              {(["name", "kind", "size", "modified", "location"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
+              {(["name", "kind", "size", "modified", "location", "largest"] as const).map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
+            <button className="btn sm" disabled={sort === "largest"} onClick={() => { setSort("largest"); setDescending(false); setCursors([undefined]); }}>Largest files</button>
             <button className="btn sm" onClick={() => { setDescending(!descending); setCursors([undefined]); }}>{descending ? "Descending" : "Ascending"}</button>
             <span className="flex-1"></span>
             <button className="btn sm" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Scan another folder"}</button>
           </div>
+          <details className="mb-3"><summary className="small">Size and date filters</summary>
+            <div className="row mt-2">
+              <label className="small">Min MB <input type="number" min={0} aria-label="Minimum size in MB" value={minMb} onChange={(e) => { setMinMb(e.target.value); setCursors([undefined]); }} /></label>
+              <label className="small">Max MB <input type="number" min={0} aria-label="Maximum size in MB" value={maxMb} onChange={(e) => { setMaxMb(e.target.value); setCursors([undefined]); }} /></label>
+              <label className="small">Modified after <input type="date" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
+              <label className="small">Modified before <input type="date" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
+              {(minMb || maxMb || after || before) && <button className="btn sm" onClick={() => { setMinMb(""); setMaxMb(""); setAfter(""); setBefore(""); setCursors([undefined]); }}>Clear filters</button>}
+            </div>
+          </details>
+          {total !== undefined && !loading && !error && <p className="small muted">{total.toLocaleString()} {kind ? `${kind} ` : ""}{total === 1 ? "file" : "files"}</p>}
           {loading ? <p>Loading files…</p> : error ? null : items.length === 0 ? <div className="empty">No files found.</div> : (
             <FileListView revision={scanId ?? ""} load={loadThumbnail} items={items.map((file) => ({
               file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
@@ -291,6 +327,7 @@ export function LiveScan() {
                 <div><dt>Size</dt><dd>{fmt(detail.file.sizeBytes)}</dd></div>
                 <div><dt>Created</dt><dd>{fileDate(detail.file.createdAt)}</dd></div>
                 <div><dt>Last modified</dt><dd>{fileDate(detail.file.modifiedAt)}</dd></div>
+                {detail.addedAt && <div><dt>Added</dt><dd>{fileDate(detail.addedAt)}</dd></div>}
                 <div><dt>Location</dt><dd className="file-location">{displayPath(detail.file)}</dd></div>
                 <div><dt>Permissions</dt><dd>{detail.isReadOnly ? "Read-only" : "Writable"}</dd></div>
               </dl>

@@ -45,11 +45,18 @@ export function usePlanFlow(onFinished?: (result: OpCompleted) => void) {
   };
 
   const apply = async () => {
-    if (!plan || busy || operationId || !plan.actionCount || (plan.needsReplaceConfirmation && !confirmed)) return;
+    if (!plan || !plan.actionCount || (plan.needsReplaceConfirmation && !confirmed)) return;
+    await applyPlan(plan.planId, plan.needsReplaceConfirmation && confirmed);
+  };
+
+  /** Applies a plan by ID, e.g. a rule suggestion the user approved without opening the preview. */
+  const applyPlan = async (planId: string, confirmReplace = false) => {
+    if (busy || operationId) return;
     setBusy(true);
     setError(null);
+    setResult(null);
     try {
-      const started = await api.operationApply({ planId: plan.planId, confirmReplace: plan.needsReplaceConfirmation && confirmed });
+      const started = await api.operationApply({ planId, confirmReplace });
       setPlan(null);
       setOperationId(started.operationId);
       let stop = () => {};
@@ -76,7 +83,7 @@ export function usePlanFlow(onFinished?: (result: OpCompleted) => void) {
     if (operationId) api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e)));
   };
 
-  return { plan, setPlan, busy, error, setError, operationId, progress, result, setResult, confirmed, setConfirmed, preview, apply, cancel };
+  return { plan, setPlan, busy, error, setError, operationId, progress, result, setResult, confirmed, setConfirmed, preview, apply, applyPlan, cancel };
 }
 
 export type PlanFlow = ReturnType<typeof usePlanFlow>;

@@ -59,3 +59,10 @@ test("blank exclusion lines are not saved", () => {
   assert.deepEqual(changedBackendSettings(saved, { duplicateExclusions: { folders: ["a", " b "], patterns: [""] } }),
     { duplicateExclusions: { folders: ["a", "b"], patterns: [] } });
 });
+
+test("category overrides drop blank entries and empty categories", () => {
+  const saved = { categoryExtensions: { image: ["heic"] } };
+  assert.deepEqual(changedBackendSettings(saved, { categoryExtensions: { image: ["heic", ""] } }), {});
+  assert.deepEqual(changedBackendSettings(saved, { categoryExtensions: { image: [""], audio: ["opus"] } }), { categoryExtensions: { audio: ["opus"] } });
+  assert.deepEqual(changedBackendSettings(saved, { categoryExtensions: {} }), { categoryExtensions: {} });
+});
