@@ -7,6 +7,7 @@ import { hasCommand } from "../backend/features";
 import { cx } from "../lib/cx";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
+import { DeviceIcon, DeviceStatus, osText } from "../components/ShareVisuals";
 
 export function LiveDevices() {
   const { state, go } = useApp();
@@ -81,39 +82,65 @@ export function LiveDevices() {
     finally { setBusy(false); }
   };
 
+  const online = devices.filter((item) => item.state === "trusted").length;
   return (
-    <>
-      {error && <div className="banner err" role="alert"><div>{error.code === "E_INTERNAL" ? "Could not access nearby devices." : error.message} ({error.code}) {error.code === "E_DISCOVERY_BLOCKED" && "You can add a computer by address below."} {error.retryable && error.code === "E_DISCOVERY_BLOCKED" && <button className="btn sm" onClick={() => { void discover(); }}>Try again</button>}</div></div>}
-      {state.backend && !state.backend.capabilities.lanDiscovery && <div className="banner warn">Automatic discovery is unavailable on this platform. Add a computer by address.</div>}
-      <div className="row mb-3"><span className="small muted">{searching ? "Searching for nearby computers…" : "Nearby computers"}</span><span className="flex-1"></span><button className="btn sm" disabled={searching} onClick={() => { void discover(); }}>Search again</button></div>
-      <div className="card mb-3">
-        <b>Add a computer by address</b>
-        {self && <p className="small muted">This computer: <b>{self.name}</b> · {self.addresses.length
-          ? <>address <span className="path">{self.addresses[0]}{self.port !== 47800 && `:${self.port}`}</span>{self.addresses.length > 1 && <> · Other addresses: {self.addresses.slice(1).join(", ")}</>}</>
-          : "no network address right now"}. Type this on the other computer to add it.</p>}
-        <form className="row mt-2" onSubmit={(e) => { e.preventDefault(); void manual(); }}>
-          <input type="text" aria-label="Host or IP address" placeholder="Host or IP address" value={host} onChange={(e) => setHost(e.target.value)} />
-          <input type="text" inputMode="numeric" aria-label="Port" placeholder="Port (47800)" value={port} onChange={(e) => setPort(e.target.value)} />
-          <button className="btn" disabled={busy}>Add</button>
-        </form>
+    <div className="share-page">
+      {error && <div className="op-banner err" role="alert"><div className="op-banner-body"><b>{error.code === "E_DISCOVERY_BLOCKED" ? "Can’t search the network" : "Couldn’t reach nearby computers"}</b><span>{error.code === "E_INTERNAL" ? "Something unexpected went wrong." : error.message}{error.code === "E_DISCOVERY_BLOCKED" && " You can still add a computer by address below."}</span></div>
+        {error.retryable && <button className="btn sm" onClick={() => { void discover(); }}>Try again</button>}</div>}
+      {state.backend && !state.backend.capabilities.lanDiscovery && <div className="op-banner warn"><div className="op-banner-body"><span>Automatic discovery isn’t available on this computer. Add one by address.</span></div></div>}
+      <div className="share-toolbar">
+        <span className={`share-scan${searching ? " on" : ""}`}><span className="share-scan-dot" aria-hidden="true" />{searching ? "Searching your network…" : `${devices.length} ${devices.length === 1 ? "computer" : "computers"} found · ${online} paired online`}</span>
+        <span className="flex-1"></span>
+        <button className="btn sm" disabled={searching} onClick={() => { void discover(); }}>Search again</button>
       </div>
-      {!device ? <div className="empty">{searching ? "Looking for nearby computers…" : "No computers found yet."}</div> : (
-        <div className="grid responsive-split">
-          <div className="grid content-start gap-2">
-            {devices.map((item) => <button key={item.deviceId} className={cx("dev", item.deviceId === device.deviceId && "sel")} onClick={() => { setSelected(item.deviceId); setForget(false); }}><span className="av">💻</span><span className="flex-1"><b>{item.name}</b><span className="small muted block">{item.os}</span></span><span className="chip mute">{item.state}</span></button>)}
-          </div>
-          <div className="card self-start">
-            <h3>{device.name}</h3>
-            <table><tbody><tr><td className="muted">System</td><td>{device.os}{device.osVersion && ` ${device.osVersion}`}</td></tr><tr><td className="muted">Address</td><td>{device.address ?? "Unavailable"}</td></tr><tr><td className="muted">Fingerprint</td><td className="path">{device.fingerprint}</td></tr><tr><td className="muted">Status</td><td>{device.state}</td></tr></tbody></table>
-            <div className="row mt-2">
-              {device.state === "trusted" ? <><button className="btn pri" onClick={() => { selectDevice(device.deviceId); go("send"); }}>Send files</button><button className="btn" onClick={() => setForget(true)}>Forget</button></> :
-                device.state === "new" ? <button className="btn pri" disabled={busy} onClick={() => { void startPair(); }}>Pair with this device</button> :
-                  <span className="small muted">{device.state === "pairing" ? "Pairing is in progress." : "This device is unavailable."}</span>}
+      <div className="share-layout">
+        <section className="share-panel" aria-label="Nearby computers">
+          {!devices.length ? <div className="share-empty">
+            <b>{searching ? "Looking for computers…" : "No computers found yet"}</b>
+            <p>Open FilePorter on the other computer and keep both on the same network, or add it by address.</p>
+          </div> : <ul className="dev-list">
+            {devices.map((item) => <li key={item.deviceId}>
+              <button className={cx("dev-row", item.deviceId === device?.deviceId && "sel")} aria-current={item.deviceId === device?.deviceId ? "true" : undefined}
+                onClick={() => { setSelected(item.deviceId); setForget(false); }}>
+                <DeviceIcon os={item.os} online={item.state === "trusted"} />
+                <span className="dev-row-main"><b>{item.name}</b><span>{osText(item.os, item.osVersion)}</span></span>
+                <DeviceStatus state={item.state} />
+              </button>
+            </li>)}
+          </ul>}
+          <form className="share-add" onSubmit={(e) => { e.preventDefault(); void manual(); }}>
+            <b>Add by address</b>
+            <div className="row">
+              <input type="text" aria-label="Host or IP address" placeholder="192.168.1.24" value={host} onChange={(e) => setHost(e.target.value)} />
+              <input type="text" inputMode="numeric" aria-label="Port" placeholder="47800" className="w-[80px]" value={port} onChange={(e) => setPort(e.target.value)} />
+              <button className="btn sm" disabled={busy}>Add</button>
             </div>
-            {forget && <div className="banner warn mt-2"><div>Forget {device.name}? You will need to pair again.<div className="row mt-2"><button className="btn sm" onClick={() => setForget(false)}>Cancel</button><button className="btn sm dan" disabled={busy} onClick={() => { void forgetDevice(); }}>Forget device</button></div></div></div>}
+            {self && <p className="small muted">This computer: <b>{self.name}</b> · {self.addresses.length
+              ? <span className="path">{self.addresses[0]}{self.port !== 47800 && `:${self.port}`}</span> : "no network address right now"}
+              {self.addresses.length > 1 && <> · also {self.addresses.slice(1).join(", ")}</>}</p>}
+          </form>
+        </section>
+        {device && <section key={device.deviceId} className="share-panel share-detail suggestions-fade" aria-label={device.name}>
+          <div className="share-detail-head">
+            <DeviceIcon os={device.os} online={device.state === "trusted"} size={22} />
+            <div><h3>{device.name}</h3><DeviceStatus state={device.state} /></div>
           </div>
-        </div>
-      )}
-    </>
+          <dl className="set-facts">
+            <dt>System</dt><dd>{osText(device.os, device.osVersion)}</dd>
+            {device.address && <><dt>Address</dt><dd className="path">{device.address}</dd></>}
+            {device.lastSeenAt && <><dt>Last seen</dt><dd>{new Date(device.lastSeenAt).toLocaleString()}</dd></>}
+            <dt>Fingerprint</dt><dd className="path">{device.fingerprint}</dd>
+          </dl>
+          <div className="row mt-3">
+            {device.state === "trusted" ? <><button className="btn pri" onClick={() => { selectDevice(device.deviceId); go("send"); }}>Send files</button><button className="btn" onClick={() => setForget(true)}>Forget</button></> :
+              device.state === "new" ? <button className="btn pri" disabled={busy} onClick={() => { void startPair(); }}>Pair with this computer</button> :
+                device.state === "unavailable" ? <><span className="small muted">Paired, but not reachable right now.</span><button className="btn sm" onClick={() => setForget(true)}>Forget</button></> :
+                  <span className="small muted">Pairing is in progress. Compare the code on both computers.</span>}
+          </div>
+          {forget && <div className="op-banner warn mt-3"><div className="op-banner-body"><b>Forget {device.name}?</b><span>You’ll need to pair again to send files.</span></div>
+            <button className="btn sm" onClick={() => setForget(false)}>Cancel</button><button className="btn sm dan" disabled={busy} onClick={() => { void forgetDevice(); }}>Forget</button></div>}
+        </section>}
+      </div>
+    </div>
   );
 }

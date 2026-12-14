@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { TransferIncoming } from "@bindings/TransferIncoming";
@@ -11,9 +11,11 @@ import { FileListView } from "../components/FileListView";
 import { KeepAwakeNote } from "../components/KeepAwakeNote";
 import { createThumbnailLoader, inferFileKind } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
-import { ACTIVE_TRANSFER_STATES, resumeErrorMessage, resumeNeedsRetry, transferSpeed, transferStateLabel } from "../lib/transfers";
+import { ACTIVE_TRANSFER_STATES, resumeErrorMessage, resumeNeedsRetry, transferSpeed } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
+import { FILE_ICONS } from "../components/FileVisuals";
+import { DeviceIcon, TransferBar, TransferRoute, TransferStatus } from "../components/ShareVisuals";
 
 function IncomingCard({ item, resumed }: { item: TransferIncoming; resumed: boolean }) {
   const { state } = useApp();
@@ -38,9 +40,12 @@ function IncomingCard({ item, resumed }: { item: TransferIncoming; resumed: bool
   const parts = item.defaultDest.split(/[\\/]/).filter(Boolean).slice(-2);
   const destination = state.pathMode === "full" ? item.defaultDest : state.pathMode === "short" ? `…/${parts.join("/")}` : parts.join(" › ");
   return (
-    <div className="card mb-3">
-      <b>{item.device.name} wants to send {item.fileCount} {item.fileCount === 1 ? "file" : "files"}</b>
-      <p className="small muted">{fmt(item.totalBytes)}</p>
+    <section className="share-panel share-incoming" aria-label={`Incoming from ${item.device.name}`}>
+      <div className="share-panel-head">
+        <DeviceIcon os={item.device.os} online />
+        <div><b>{item.device.name} wants to send {item.fileCount.toLocaleString()} {item.fileCount === 1 ? "file" : "files"}</b>
+          <div className="share-meta">{fmt(item.totalBytes)} · <TransferRoute from={item.device.name} to="This computer" active={false} /></div></div>
+      </div>
       <FileListView revision={item.transferId} items={item.items.map((entry, index) => ({
         file: { id: String(index), name: entry.name, kind: inferFileKind(entry.name), size: entry.sizeBytes, path: "" },
         folder: entry.isFolder, description: entry.isFolder ? `${entry.fileCount} files` : undefined,
@@ -57,7 +62,7 @@ function IncomingCard({ item, resumed }: { item: TransferIncoming; resumed: bool
         <button className="btn" disabled={busy} onClick={() => { void respond(false); }}>Decline</button>
         <button className="btn pri" disabled={busy} onClick={() => { void respond(true); }}>Accept</button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -124,46 +129,73 @@ export function LiveTransfers() {
     finally { setBusy(false); }
   };
   return (
-    <>
+    <div className="share-page">
       {incoming.map((item) => <IncomingCard key={item.transferId} item={item} resumed={entries.some((entry) => entry.transferId === item.transferId)} />)}
       {entries.some((entry) => ACTIVE_TRANSFER_STATES.includes(entry.state)) && <KeepAwakeNote />}
-      {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Could not load or update transfers." : error.message} ({error.code})</div>}
-      {loading ? <p>Loading transfers…</p> : !error && !entries.length ? <div className="empty">No transfers yet.</div> : (
-        <div className="card table-card p-0"><table><thead><tr><th>Direction</th><th>Items</th><th>Device</th><th>Size</th><th>Status</th><th></th></tr></thead><tbody>
-          {entries.map((entry) => {
-            const progress = transferProgress[entry.transferId];
-            const active = ACTIVE_TRANSFER_STATES.includes(entry.state);
-            const retryable = entry.direction === "sent" && (entry.state === "cancelled" || entry.state === "declined" || (entry.state === "failed" && entry.error?.retryable));
-            const resumeError = resumeFailed[entry.transferId];
-            const resume = () => run(async () => {
-              try {
-                await resumeTransfer(entry.transferId);
-                setResumeFailed(({ [entry.transferId]: _, ...rest }) => rest);
-              } catch (e) {
-                setResumeFailed((previous) => ({ ...previous, [entry.transferId]: toAppError(e) }));
-              }
-            });
-            const isOpen = expanded === entry.transferId;
-            return <Fragment key={entry.transferId}><tr>
-              <td>{entry.direction}</td>
-              <td>{canListItems ? <button type="button" className="btn sm ghost" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : entry.transferId)}>{isOpen ? "▾" : "▸"} {entry.title}</button> : entry.title}</td>
-              <td>{entry.deviceName}</td><td>{fmt(entry.totalBytes)}</td>
-              <td>{transferStateLabel(entry.state, entry.reason)}{entry.verified && <span className="chip ok">Verified</span>}
-                {progress && <div className="small muted">{fmt(progress.bytesDone)} / {fmt(progress.totalBytes)} · {progress.filesDone}/{progress.fileCount} files{entry.state === "transferring" && ` · ${transferSpeed(progress)}`}{progress.resumedFromBytes ? ` · Resumed at ${fmt(progress.resumedFromBytes)}` : ""}</div>}
-                {entry.error && <div className={`small ${entry.state === "interrupted" ? "muted" : "text-err"}`}>{entry.error.code === "E_INTERNAL" ? "An unexpected error occurred." : entry.error.message}{entry.state !== "interrupted" && ` (${entry.error.code})`}</div>}
-                {resumeError && <div className="small text-err">{resumeErrorMessage(resumeError)}</div>}</td>
-              <td><div className="row">
-                {entry.state === "interrupted" && canResume && <button className="btn sm pri" disabled={busy} onClick={() => { void resume(); }}>Resume</button>}
-                {active && <button className="btn sm" disabled={busy} onClick={() => { void run(async () => { await api.transferCancel({ transferId: entry.transferId }); }); }}>Cancel</button>}
-                {(retryable || (entry.direction === "sent" && resumeError && resumeNeedsRetry(resumeError))) && <button className="btn sm" disabled={busy} onClick={() => { void run(async () => { await retryTransfer(entry.transferId, entry.deviceId); go("send"); }); }}>{entry.state === "declined" ? "Send again" : "Retry"}</button>}
-              </div></td>
-            </tr>
-            {isOpen && <tr><td colSpan={6}><TransferItems transferId={entry.transferId} /></td></tr>}
-            </Fragment>;
+      {error && <div className="op-banner err" role="alert"><div className="op-banner-body"><b>Couldn’t load or update transfers</b><span>{error.code === "E_INTERNAL" ? "Something unexpected went wrong." : error.message}</span></div></div>}
+      {loading ? <ul className="xfer-list" aria-label="Loading transfers">{Array.from({ length: 3 }, (_, index) => <li key={index} className="xfer-row xfer-skeleton"><span /><span /></li>)}</ul>
+        : !error && !entries.length ? <div className="share-empty"><b>No transfers yet</b><p>Files you send or receive appear here with their progress.</p><button className="btn sm pri" onClick={() => go("send")}>Send files</button></div> : (
+        <>
+          {(["active", "done"] as const).map((group) => {
+            const list = entries.filter((entry) => (group === "active") === ACTIVE_TRANSFER_STATES.includes(entry.state));
+            if (!list.length) return null;
+            return <section key={group} aria-label={group === "active" ? "Active transfers" : "Earlier transfers"}>
+              <h2 className="ov-section-title">{group === "active" ? "Active" : "Earlier"}</h2>
+              <ul className="xfer-list">
+                {list.map((entry) => {
+                  const progress = transferProgress[entry.transferId];
+                  const active = ACTIVE_TRANSFER_STATES.includes(entry.state);
+                  const retryable = entry.direction === "sent" && (entry.state === "cancelled" || entry.state === "declined" || (entry.state === "failed" && entry.error?.retryable));
+                  const resumeError = resumeFailed[entry.transferId];
+                  const resume = () => run(async () => {
+                    try {
+                      await resumeTransfer(entry.transferId);
+                      setResumeFailed(({ [entry.transferId]: _, ...rest }) => rest);
+                    } catch (e) {
+                      setResumeFailed((previous) => ({ ...previous, [entry.transferId]: toAppError(e) }));
+                    }
+                  });
+                  const isOpen = expanded === entry.transferId;
+                  const KindIcon = FILE_ICONS[inferFileKind(entry.title)];
+                  const flowing = entry.state === "transferring" || entry.state === "verifying";
+                  const from = entry.direction === "sent" ? "This computer" : entry.deviceName;
+                  const to = entry.direction === "sent" ? entry.deviceName : "This computer";
+                  return <li key={entry.transferId} className={`xfer-row state-${entry.state}`}>
+                    <div className="xfer-main">
+                      <span className="xfer-icon"><KindIcon size={16} strokeWidth={1.8} aria-hidden="true" /></span>
+                      <div className="xfer-text">
+                        <div className="xfer-title">
+                          {canListItems ? <button type="button" className="xfer-name" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : entry.transferId)} title={entry.title}>{entry.title} <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span></button> : <b className="xfer-name" title={entry.title}>{entry.title}</b>}
+                          <TransferStatus state={entry.state} reason={entry.reason} />
+                          {entry.verified && <span className="share-pill ok">Verified</span>}
+                        </div>
+                        <div className="xfer-sub">
+                          <TransferRoute from={from} to={to} active={flowing} />
+                          <span>{entry.fileCount.toLocaleString()} {entry.fileCount === 1 ? "file" : "files"} · {fmt(entry.totalBytes)}</span>
+                          {!active && <span className="muted">{new Date(entry.finishedAt ?? entry.startedAt).toLocaleString()}</span>}
+                        </div>
+                      </div>
+                      <div className="xfer-actions">
+                        {entry.state === "interrupted" && canResume && <button className="btn sm pri" disabled={busy} onClick={() => { void resume(); }}>Resume</button>}
+                        {(retryable || (entry.direction === "sent" && resumeError && resumeNeedsRetry(resumeError))) && <button className="btn sm" disabled={busy} onClick={() => { void run(async () => { await retryTransfer(entry.transferId, entry.deviceId); go("send"); }); }}>{entry.state === "declined" ? "Send again" : "Retry"}</button>}
+                        {active && <button className="btn sm" disabled={busy} onClick={() => { void run(async () => { await api.transferCancel({ transferId: entry.transferId }); }); }}>Cancel</button>}
+                      </div>
+                    </div>
+                    {active && (progress || entry.state !== "interrupted") && <div className="xfer-progress">
+                      <TransferBar done={progress?.bytesDone} total={progress?.totalBytes || undefined} tone={entry.state === "interrupted" ? "warn" : "acc"} label={`${entry.title} progress`} />
+                      <span className="share-meta">{progress ? <>{fmt(progress.bytesDone)} of {fmt(progress.totalBytes)}{progress.totalBytes ? ` · ${Math.round((progress.bytesDone / progress.totalBytes) * 100)}%` : ""} · {progress.filesDone}/{progress.fileCount} files{entry.state === "transferring" && <> · <b>{transferSpeed(progress)}</b></>}{progress.resumedFromBytes ? ` · Resumed at ${fmt(progress.resumedFromBytes)}` : ""}</> : entry.state === "awaitingApproval" ? "Waiting for approval…" : "Getting ready…"}</span>
+                    </div>}
+                    {entry.error && <p className={`share-meta ${entry.state === "interrupted" ? "warn" : "err"}`}>{entry.error.code === "E_INTERNAL" ? "Something unexpected went wrong." : entry.error.message}</p>}
+                    {resumeError && <p className="share-meta err">{resumeErrorMessage(resumeError)}</p>}
+                    {isOpen && <div className="xfer-items"><TransferItems transferId={entry.transferId} /></div>}
+                  </li>;
+                })}
+              </ul>
+            </section>;
           })}
-        </tbody></table></div>
+        </>
       )}
       <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>
-    </>
+    </div>
   );
 }
