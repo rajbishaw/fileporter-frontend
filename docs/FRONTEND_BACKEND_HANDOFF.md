@@ -102,7 +102,7 @@ The following are proposed follow-up work, not capabilities currently claimed by
 
 ## Backend sign-off — 13 Dec 2026
 
-**Status: signed off by the backend, contract 0.7.0** (fileporter-backend `develop`). Every item in the addendum above was reviewed. Each was built and tested, or is answered below; nothing is left open on the backend side. The frontend work these enable is listed in [`HANDOFF_2026-12-13_BACKEND_0.7.md`](HANDOFF_2026-12-13_BACKEND_0.7.md).
+**Status: signed off by the backend, contract 0.7.0** (fileporter-backend `develop`). Every item in the addendum above was reviewed. Each was built and tested, or is answered below; nothing is left open on the backend side. The frontend work these enable is listed in [`HANDOFF_2026-12-14.md`](HANDOFF_2026-12-14.md) (the latest update and handoff; it includes the 13 Dec handoff).
 
 ### Baseline and delivery
 
