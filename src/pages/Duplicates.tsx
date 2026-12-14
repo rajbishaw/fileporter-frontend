@@ -93,7 +93,7 @@ function Duplicates() {
 
 export const duplicatesPage: PageDef = {
   title: "Duplicates",
-  sub: "Exact duplicates are files with identical content (same checksum), even if their names differ.",
+  sub: "Find copies that waste space: duplicate files, rebuildable project folders and duplicate folders. Nothing is removed until you confirm, and you can undo it.",
   spec: {
     purpose: "Review exact duplicate groups and safely remove extra copies. One copy in each group is always kept.",
     avail: [

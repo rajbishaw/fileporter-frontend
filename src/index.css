@@ -516,3 +516,4 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .sidewrap.collapsed .nav .cnt{position:absolute;top:2px;left:22px;margin:0;font-size:9px;line-height:13px;padding:0 4px;min-width:14px;text-align:center}
 @media (prefers-reduced-motion:reduce){.sidewrap,.sidewrap *{transition:none!important}.app-shell,.stage,.window,.topbar,.chrome-slot,.category-card,.file-card{transition:none!important}.page-transition,.category-browser,.bar.indeterminate>i{animation:none}}
 }
+.field-hint{display:block;margin-top:4px;font-size:11px;line-height:1.35;color:var(--ink2)}

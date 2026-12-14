@@ -23,6 +23,12 @@ import { useApp } from "../state/AppContext";
 import { PlanCard, PlanStatus, usePlanFlow, type PlanFlow } from "./LivePlan";
 
 type Section = "copies" | "regenerable" | "folders";
+
+const SECTION_HINTS: Record<Section, string> = {
+  copies: "Files with exactly the same content, even if their names differ. Keep one copy and remove the extras.",
+  regenerable: "Folders that coding tools create and can rebuild, such as node_modules. Safe to remove; each row shows the command that brings it back.",
+  folders: "Whole folders whose contents match another folder, such as “Photos” and “Photos (1)”. Keep one and remove the extra folder in one step.",
+};
 type PageMeta = Omit<DuplicatesPage, "items" | "nextCursor">;
 
 const KEEP_POLICIES: { value: KeepPolicy; label: string }[] = [
@@ -344,7 +350,7 @@ function IdenticalFoldersSection({ scan }: { scan: ScanSummary }) {
   return <>
     <PlanStatus flow={flow} runningLabel="Moving folders" />
     <KeepOneCopyError flow={flow} field="setId" text="Keep at least one copy of each folder." />
-    {!meta ? <p>Looking for identical folders…</p> : !meta.checked ? <div className="empty">Run a duplicate check on the Exact copies tab first; identical folders are found from it.</div>
+    {!meta ? <p>Looking for identical folders…</p> : !meta.checked ? <div className="empty">Run a duplicate check on the Duplicate files tab first; duplicate folders are found from it.</div>
       : !allSets.length ? <div className="empty">No identical folders in {scan.folderName}.</div> : <>
         <div className="card row mb-3">
           <b>{meta.setCount.toLocaleString()} {meta.setCount === 1 ? "set" : "sets"}</b>
@@ -387,10 +393,11 @@ export function LiveDuplicates() {
   return (
     <>
       <div className="seg mb-3" role="tablist" aria-label="Duplicate views">
-        {([["copies", "Exact copies", "duplicates_list"], ["regenerable", "Project folders", "regenerable_folders_list"], ["folders", "Identical folders", "folder_duplicates_list"]] as const)
+        {([["copies", "Duplicate files", "duplicates_list"], ["regenerable", "Rebuildable folders", "regenerable_folders_list"], ["folders", "Duplicate folders", "folder_duplicates_list"]] as const)
           .filter(([, , command]) => command === "duplicates_list" || hasCommand(state.backend?.ping, command)).map(([id, label]) =>
           <button key={id} role="tab" aria-selected={section === id} className={section === id ? "on" : ""} onClick={() => setSection(id)}>{label}</button>)}
       </div>
+      <p className="small muted mb-3" role="note">{SECTION_HINTS[section]}</p>
       <ExactCopies scan={scan} scope={scope} onScope={setScope} active={section === "copies"} />
       {section === "regenerable" && <RegenerableFoldersSection scan={scan} />}
       {section === "folders" && <IdenticalFoldersSection scan={scan} />}

@@ -382,8 +382,9 @@ export function LiveCategories() {
           </label>
           <form className="category-field" onSubmit={(e) => { e.preventDefault(); setExcludePaths(excludeText.split(",").map((value) => value.trim()).filter(Boolean)); setPlan(null); }}>
             <label htmlFor="organize-exclude"><span>Leave out folders</span></label>
-            <input id="organize-exclude" type="text" placeholder="Work/Clients, Taxes" value={excludeText} disabled={busy || !!operationId} onChange={(e) => setExcludeText(e.target.value)}
+            <input id="organize-exclude" type="text" placeholder="Work/Clients, Taxes" aria-describedby="organize-exclude-hint" value={excludeText} disabled={busy || !!operationId} onChange={(e) => setExcludeText(e.target.value)}
               onBlur={() => { const next = excludeText.split(",").map((value) => value.trim()).filter(Boolean); if (next.join(",") !== excludePaths.join(",")) { setExcludePaths(next); setPlan(null); } }} />
+            <span id="organize-exclude-hint" className="field-hint">Files in these folders won’t be moved. Separate folders with commas.</span>
           </form>
           <button className="btn pri category-action" disabled={busy || !!operationId} onClick={() => { if (plan) setSuggestionsOpen(true); else preview(); }}>Preview organization…</button>
         </div>
