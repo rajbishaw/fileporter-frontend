@@ -14,6 +14,8 @@ import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
 import { hasCommand } from "../backend/features";
 import { errorDetail } from "../lib/duplicates";
+import { saveUsesExistingFolder, subfolderNames, uniqueFolderName, usesExistingFolder } from "../lib/ruleRun";
+import { scanFolder, scanLocations } from "../backend/scans";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
 import { PlanCard, PlanStatus, usePlanFlow } from "./LivePlan";
@@ -60,6 +62,7 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   const usable = folders.filter((f) => f.available);
   const [folderId, setFolderId] = useState(action && action.type !== "rename" ? action.destFolderId : scanFolderId ?? usable[0]?.id ?? "");
   const [dest, setDest] = useState(action && action.type !== "rename" ? action.destination.join(" / ") : "");
+  const [useExisting, setUseExisting] = useState(usesExistingFolder(rule?.id));
   const [pattern, setPattern] = useState(action?.type === "rename" ? action.pattern : "{date} {name}");
   const [match, setMatch] = useState<RuleMatch>(rule?.match ?? "all");
   const [triggerType, setTriggerType] = useState<RuleTrigger["type"]>(rule?.trigger.type ?? "manual");
@@ -80,7 +83,8 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
     const trigger: RuleTrigger = triggerType === "daily" ? { type: "daily", time } : { type: triggerType };
     setSaving(true);
     try {
-      await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, match, conditions, action: nextAction, trigger, order: rule?.order ?? 0 });
+      const saved = await api.rulesSave({ ...(rule?.id ? { id: rule.id } : {}), name: name.trim(), enabled: rule?.enabled ?? true, match, conditions, action: nextAction, trigger, order: rule?.order ?? 0 });
+      if (saved.id) saveUsesExistingFolder(saved.id, useExisting);
       onSaved();
     } catch (e) {
       setError(toAppError(e));
@@ -103,7 +107,9 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
         ? <div className="fld"><label htmlFor="rule-folder">Destination</label><div className="row">
             <select id="rule-folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>{usable.length ? usable.map((f) => <option key={f.id} value={f.id}>{f.displayName}</option>) : <option value="">Add a folder in Settings first</option>}</select>
             <input type="text" aria-label="Subfolders" value={dest} placeholder="Finance / Receipts" onChange={(e) => setDest(e.target.value)} />
-          </div><p className="small muted">A granted folder, then subfolders inside it (created when needed).</p></div>
+          </div><p className="small muted">A granted folder, then subfolders inside it (created when needed).</p>
+          {dest.trim() && <label className="row mt-2"><input type="checkbox" checked={useExisting} onChange={(e) => setUseExisting(e.target.checked)} /> If “{dest.split(/\s*[/›\\]\s*/).filter(Boolean).pop()}” already exists there, move the files into it</label>}
+          {dest.trim() && <p className="field-hint">{useExisting ? "Files go into the existing folder." : "A new folder is created each time the rule runs, e.g. “" + (dest.split(/\s*[/›\\]\s*/).filter(Boolean).pop() ?? "") + " (2)”, and the files are moved into it."}</p>}</div>
         : <div className="fld"><label htmlFor="rule-pattern">Pattern</label><input id="rule-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} /><p className="small muted">Use {"{name}"}, {"{ext}"}, {"{date}"} (yyyy-mm-dd) and {"{n}"} (1, 2, 3…). The extension is kept if you leave out {"{ext}"}.</p></div>}
       <div className="fld"><label htmlFor="rule-trigger">Run</label><div className="row">
         <select id="rule-trigger" value={triggerType} onChange={(e) => setTriggerType(e.target.value as RuleTrigger["type"])}><option value="manual">Only when I preview it</option><option value="onChange">When files change</option><option value="daily">Every day at</option></select>
@@ -116,8 +122,18 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   );
 }
 
+interface RuleRun {
+  rule: Rule;
+  /** The rule previewed; a hidden copy when files go into a new folder. */
+  ruleId: string;
+  temp: boolean;
+  folders: GrantedFolder[];
+  index: number;
+  results: string[];
+}
+
 export function LiveRules() {
-  const { state, go, toast } = useApp();
+  const { state, toast } = useApp();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [scan, setScan] = useState<ScanSummary | null>(null);
@@ -126,10 +142,19 @@ export function LiveRules() {
   const [deleting, setDeleting] = useState<Rule | null>(null);
   const [suggestions, setSuggestions] = useState<RuleSuggestion[]>([]);
   const [applying, setApplying] = useState<string | null>(null);
+  const [run, setRun] = useState<RuleRun | null>(null);
+  const [runStatus, setRunStatus] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const runRef = useRef<RuleRun | null>(null);
+  runRef.current = run;
+  const scanCache = useRef(new Map<string, string>());
+  const advance = (note: string) => setRun((current) => current && { ...current, index: current.index + 1, results: [...current.results, note] });
   const flow = usePlanFlow((result) => {
     if (applying) setSuggestions((items) => items.filter((item) => item.planId !== applying));
     setApplying(null);
-    if (result.status !== "completed") toast(`Rule finished: ${result.status}`);
+    const current = runRef.current;
+    if (current) advance(`${current.folders[current.index]?.displayName}: ${result.detail}`);
+    else if (result.status !== "completed") toast(`Rule finished: ${result.status}`);
   });
   const { setError } = flow;
 
@@ -216,17 +241,101 @@ export function LiveRules() {
     await reload().catch((e: unknown) => setError(toAppError(e)));
     toast("Rule deleted");
   };
-  const preview = (rule: Rule) => {
-    if (!scan) return;
-    void flow.preview(() => api.rulesPreview({ ruleId: rule.id!, scanId: scan.scanId, conflictPolicy: policy }));
+  const scanOnce = async (folderId: string) => {
+    const cached = scanCache.current.get(folderId);
+    if (cached) return cached;
+    const summary = await scanFolder(folderId);
+    scanCache.current.set(folderId, summary.scanId);
+    return summary.scanId;
   };
 
+  /** Runs a rule over every available granted folder, one folder's preview at a time. */
+  const startRun = async (rule: Rule) => {
+    setError(null);
+    flow.setPlan(null);
+    scanCache.current.clear();
+    try {
+      const granted = (await api.foldersList()).filter((folder) => folder.available);
+      if (!granted.length) throw { code: "E_INVALID_INPUT", message: "Grant a folder in Settings first.", retryable: false };
+      let ruleId = rule.id!;
+      let temp = false;
+      let note: string | undefined;
+      const action = rule.action;
+      if (action.type !== "rename" && action.destination.length && !usesExistingFolder(rule.id)) {
+        setRunStatus("Checking the destination folder…");
+        const parent = action.destination.slice(0, -1);
+        const base = action.destination[action.destination.length - 1];
+        const existing = subfolderNames(await scanLocations(await scanOnce(action.destFolderId)), parent);
+        const name = uniqueFolderName(base, existing);
+        if (name !== base) {
+          // The backend always reuses an existing folder, so preview a hidden copy of the rule that targets the new name.
+          const { id: _, order: __, ...copy } = rule;
+          const saved = await api.rulesSave({ ...copy, order: 0, name: `${rule.name} → ${name}`, enabled: false, trigger: { type: "manual" }, action: { ...action, destination: [...parent, name] } });
+          ruleId = saved.id!;
+          temp = true;
+          setHidden((previous) => new Set(previous).add(ruleId));
+          note = `“${base}” already exists, so files go into a new folder “${name}”.`;
+        }
+      }
+      setRun({ rule, ruleId, temp, folders: granted, index: 0, results: note ? [note] : [] });
+    } catch (e) {
+      setRunStatus(null);
+      setError(toAppError(e));
+    }
+  };
+
+  const finishRun = async (current: RuleRun) => {
+    setRun(null);
+    setRunStatus(null);
+    if (current.temp) {
+      await api.rulesDelete({ id: current.ruleId }).catch(() => {});
+      setHidden((previous) => { const next = new Set(previous); next.delete(current.ruleId); return next; });
+    }
+    toast(`“${current.rule.name}” checked ${current.folders.length} ${current.folders.length === 1 ? "folder" : "folders"}.`);
+  };
+
+  useEffect(() => {
+    const current = run;
+    if (!current) return;
+    if (current.index >= current.folders.length) { void finishRun(current); return; }
+    const folder = current.folders[current.index];
+    let active = true;
+    setRunStatus(`Scanning ${folder.displayName} (${current.index + 1} of ${current.folders.length})…`);
+    void flow.preview(async () => {
+      const scanId = await scanOnce(folder.id);
+      if (active) setRunStatus(null);
+      return api.rulesPreview({ ruleId: current.ruleId, scanId, conflictPolicy: policy });
+    });
+    return () => { active = false; };
+  }, [run?.ruleId, run?.index]);
+
+  // Nothing to do in this folder: move on.
+  useEffect(() => {
+    if (run && flow.plan && flow.plan.actionCount === 0) advance(`${run.folders[run.index]?.displayName}: nothing to move`);
+  }, [flow.plan?.planId]);
+
+  // A hidden copy left behind (e.g. the screen closed mid-run) is removed.
+  useEffect(() => () => {
+    const current = runRef.current;
+    if (current?.temp) void api.rulesDelete({ id: current.ruleId }).catch(() => {});
+  }, []);
+
   if (rules === null) return flow.error ? <PlanStatus flow={flow} runningLabel="Applying rule" /> : <p>Loading rules…</p>;
-  const busy = flow.busy || !!flow.operationId;
+  const busy = flow.busy || !!flow.operationId || !!run;
 
   return (
     <>
       <PlanStatus flow={flow} runningLabel="Applying rule" />
+      {run && <div className="banner info" role="status">
+        <div className="flex-1">
+          <b>Running “{run.rule.name}” on all folders</b> · {Math.min(run.index + 1, run.folders.length)} of {run.folders.length}: {run.folders[run.index]?.displayName}
+          {runStatus && <div className="small"><span className="spin"></span> {runStatus}</div>}
+          {run.results.map((line, index) => <div className="small muted" key={index}>{line}</div>)}
+        </div>
+        <button className="btn sm" disabled={flow.busy || !!flow.operationId} onClick={() => { flow.setPlan(null); advance(`${run.folders[run.index]?.displayName}: skipped`); }}>Skip this folder</button>
+        <button className="btn sm" disabled={flow.busy || !!flow.operationId} onClick={() => { flow.setPlan(null); void finishRun(run); }}>Stop</button>
+      </div>}
+      {!run && runStatus && <div className="banner" role="status"><span className="spin"></span> {runStatus}</div>}
       {suggestions.filter((item) => Date.parse(item.expiresAt) > Date.now()).map((item) => <div className="banner info" key={item.planId}>
         <div className="flex-1">Rule <b>{item.ruleName}</b> has {item.actionCount} {item.actionCount === 1 ? "file" : "files"} to tidy.</div>
         <button className="btn sm" disabled={busy} onClick={() => reviewSuggestion(item)}>Review</button>
@@ -237,7 +346,7 @@ export function LiveRules() {
         folders={folders}
         scanFolderId={scan?.folderId}
         onClose={() => setEditing(null)}
-        onSaved={() => { setEditing(null); flow.setPlan(null); reload().catch((e: unknown) => setError(toAppError(e))); toast("Rule saved. Use “Preview & apply” to run it."); }}
+        onSaved={() => { setEditing(null); flow.setPlan(null); reload().catch((e: unknown) => setError(toAppError(e))); toast("Rule saved. Use “Run on all folders” to preview it."); }}
       />}
       {deleting && <div className="card mb-3"><b>Delete “{deleting.name}”?</b><p className="small muted">The rule is removed. Files it already moved stay where they are (undo them from History).</p><div className="row"><button className="btn" onClick={() => setDeleting(null)}>Cancel</button><button className="btn dan" onClick={() => { void remove(deleting); }}>Delete rule</button></div></div>}
       {!rules.length && !editing
@@ -247,12 +356,12 @@ export function LiveRules() {
             <button className="btn pri" disabled={!!editing} onClick={() => setEditing("new")}>＋ New rule</button>
             <span className="small muted">Earlier rules win when triggered rules match the same file.</span>
             <span className="flex-1"></span>
-            {scan ? <span className="small muted">Preview runs on your last scan of <b>{scan.folderName}</b>.</span> : <span className="small muted">Scan a folder to preview a rule. <button className="btn sm" onClick={() => go("scan")}>Scan</button></span>}
+            <span className="small muted">Rules run on every folder you’ve granted. Each folder is scanned, then previewed before anything moves.</span>
             <select aria-label="Conflict handling" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
           </div>
           <div className="card table-card p-0"><table>
             <thead><tr><th className="w-[60px]">On</th><th className="w-[70px]">Order</th><th>Rule</th><th>When</th><th>Then</th><th>Runs</th><th className="w-[250px]"></th></tr></thead>
-            <tbody>{rules.map((r, index) => (
+            <tbody>{rules.filter((r) => !hidden.has(r.id!)).map((r, index) => (
               <tr key={r.id} draggable={!busy}
                 onDragStart={() => { dragFrom.current = index; }}
                 onDragOver={(e) => e.preventDefault()}
@@ -270,7 +379,7 @@ export function LiveRules() {
                 <td><div className="row justify-end">
                   <button className="btn sm" disabled={busy} onClick={() => setEditing(r)}>Edit</button>
                   <button className="btn sm" disabled={busy} onClick={() => setDeleting(r)}>Delete</button>
-                  <button className="btn sm pri" disabled={busy || !r.enabled || !scan} onClick={() => preview(r)}>Preview &amp; apply</button>
+                  <button className="btn sm pri" disabled={busy || !r.enabled} onClick={() => { void startRun(r); }}>Run on all folders</button>
                 </div></td>
               </tr>
             ))}</tbody>

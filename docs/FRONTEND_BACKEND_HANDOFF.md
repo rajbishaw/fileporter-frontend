@@ -16,6 +16,24 @@ Notes for the backend team:
   repeats `tx-18c`.
 - Verified with mocked IPC built from `fixtures/commands`; native end-to-end testing is still needed.
 
+### Request: rules across all folders, and "use existing folder or create a new one"
+
+Product asks for (1) rules that apply to every granted folder, not one scan, and (2) a per-rule choice for
+the destination's last folder: move into it when it already exists, or create a new folder ("T (2)") each run.
+
+Today's frontend workaround: **Run on all folders** scans each available granted folder and previews the rule
+for each, one plan at a time. When "use existing folder" is off, it scans the destination, picks a free name from
+scanned file locations (empty folders aren't visible, so they can be reused by mistake), and previews a hidden,
+disabled copy of the rule that targets that name, deleting it afterwards. The choice is stored per device in
+`localStorage`, not in the rule.
+
+Proposed contract (0.8.0):
+- `rules_preview { ruleId, scanId? , folderIds? }`: without `scanId`, preview against the latest (or fresh) scan
+  of each listed folder, or every available granted folder, returning one `Plan` (actions may span folders).
+- `RuleAction` move/copy gains `existingFolder: "use" | "createNew"` (default `"use"`). With `"createNew"` the
+  planner picks the next free name (`T`, `T (2)`, …) by checking the filesystem, and the plan's `to` paths use it.
+- Triggered rules (`onChange`, `daily`) follow the same options.
+
 ## Earlier integration addendum — 13 Dec 2026
 
 This addendum supersedes the historical prototype snapshot below. It describes the current
