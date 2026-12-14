@@ -1,48 +1,127 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRightLeft, Copy, FileStack, FolderInput, HardDrive, RefreshCw, Search, Send, Sparkles, Trash2, Undo2, Wand2, type LucideIcon } from "lucide-react";
 import type { AppError } from "@bindings/AppError";
+import type { FileKind } from "@bindings/FileKind";
+import type { OperationKind } from "@bindings/OperationKind";
 import type { OverviewSummary } from "@bindings/OverviewSummary";
+import type { SuggestionTotal } from "@bindings/SuggestionTotal";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
-import { DashboardCard } from "../components/DashboardCard";
+import { hasCommand } from "../backend/features";
+import { CATEGORY_LABELS } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { transferStateLabel } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
 
 /** Data loaded on its own, so one failing call never hides the rest. */
-type Slot<T> = { data?: T; error?: AppError };
+type Slot<T> = { data?: T; error?: AppError; loading?: boolean };
 
-async function load<T>(p: Promise<T>): Promise<Slot<T>> {
-  try {
-    return { data: await p };
-  } catch (e) {
-    return { error: toAppError(e) };
-  }
+const KIND_COLORS: Record<FileKind, string> = {
+  document: "var(--info)",
+  image: "var(--ok)",
+  video: "var(--warn)",
+  audio: "color-mix(in srgb, var(--acc) 70%, var(--info))",
+  archive: "var(--err)",
+  code: "color-mix(in srgb, var(--ok) 50%, var(--info))",
+  other: "var(--ink3)",
+};
+
+const ACTIVITY_ICONS: Record<OperationKind, LucideIcon> = {
+  scan: Search, categorize: FolderInput, duplicates: Copy, rule: Wand2, undo: Undo2, cleanup: Trash2,
+};
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Counts up to `value` over a short duration; jumps straight there with reduced motion. */
+function useCountUp(value: number | undefined, duration = 650) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (value === undefined) return;
+    if (reducedMotion()) { setShown(value); from.current = value; return; }
+    const start = performance.now();
+    const origin = from.current;
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setShown(origin + (value - origin) * eased);
+      if (t < 1) frame = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration]);
+  return shown;
 }
 
-const Failed = ({ e }: { e?: AppError }) =>
-  e ? <span className="small muted" role="alert">Couldn't load: {e.message}</span> : null;
+function Count({ value, format = (n) => Math.round(n).toLocaleString() }: { value?: number; format?: (n: number) => string }) {
+  const shown = useCountUp(value);
+  return <>{value === undefined ? "—" : format(shown)}</>;
+}
+
+function ago(iso?: string) {
+  if (!iso) return "";
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(minutes)) return "";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days < 30 ? `${days} d ago` : new Date(iso).toLocaleDateString();
+}
+
+async function load<T>(p: Promise<T>): Promise<Slot<T>> {
+  try { return { data: await p }; } catch (e) { return { error: toAppError(e) }; }
+}
+
+function Insight({ icon: Icon, tone, value, title, detail, action, onAction, loading }: {
+  icon: LucideIcon; tone: string; value: ReactNode; title: string; detail: ReactNode; action: string; onAction: () => void; loading?: boolean;
+}) {
+  return <button type="button" className={`ov-insight tone-${tone}`} onClick={onAction}>
+    <span className="ov-insight-icon"><Icon size={16} strokeWidth={1.9} aria-hidden="true" /></span>
+    <span className="ov-insight-body">
+      <span className="ov-insight-value">{loading ? <span className="ov-skeleton" /> : value}</span>
+      <span className="ov-insight-title">{title}</span>
+      <span className="ov-insight-detail">{detail}</span>
+    </span>
+    <span className="ov-insight-action">{action} →</span>
+  </button>;
+}
 
 export function LiveOverview() {
-  const { go } = useApp();
-  const [summary, setSummary] = useState<Slot<OverviewSummary>>({});
-  const [transfers, setTransfers] = useState<Slot<TransferSummary[]>>({});
-  const [loading, setLoading] = useState(true);
+  const { state, go } = useApp();
+  const ping = state.backend?.ping;
+  const [summary, setSummary] = useState<Slot<OverviewSummary>>({ loading: true });
+  const [transfers, setTransfers] = useState<Slot<TransferSummary[]>>({ loading: true });
+  const [suggestions, setSuggestions] = useState<Slot<SuggestionTotal[]>>({ loading: true });
+  const [organisable, setOrganisable] = useState<Slot<number>>({ loading: true });
+  const generation = useRef(0);
 
   useEffect(() => {
     let active = true;
-    let generation = 0;
     const refresh = async () => {
-      const gen = ++generation;
+      const gen = ++generation.current;
       const [overview, recentTransfers] = await Promise.all([
         load(api.overviewSummary()),
         load(api.transfersList({ limit: 5 }).then((p) => p.items)),
       ]);
-      if (!active || gen !== generation) return;
+      if (!active || gen !== generation.current) return;
       setSummary(overview);
       setTransfers(recentTransfers);
-      setLoading(false);
+      const scanId = overview.data?.latestScan?.scanId;
+      if (!scanId) { setSuggestions({}); setOrganisable({}); return; }
+      // Secondary insights load after the summary so the page appears quickly.
+      const [totals, preview] = await Promise.all([
+        hasCommand(ping, "suggestions_list") ? load(api.suggestionsList({ scanId, limit: 1 }).then((p) => p.totals)) : Promise.resolve({} as Slot<SuggestionTotal[]>),
+        load(api.categorizePreview({ scanId }).then((plan) => plan.actionCount)),
+      ]);
+      if (!active || gen !== generation.current) return;
+      setSuggestions(totals);
+      setOrganisable(preview);
     };
     void refresh();
     const off = onBackendEvent((event) => {
@@ -51,82 +130,147 @@ export function LiveOverview() {
           event.name === "transfer://state") void refresh();
     });
     return () => { active = false; off(); };
-  }, []);
-
-  if (loading) return <p>Loading overview…</p>;
+  }, [ping]);
 
   const o = summary.data;
-  const s = o?.latestScan;
-  const d = o?.duplicates;
-  const last = o?.lastTransfer;
+  const scan = o?.latestScan;
+  const [barReady, setBarReady] = useState(false);
+  useEffect(() => {
+    setBarReady(false);
+    const frame = requestAnimationFrame(() => setBarReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [scan?.scanId, scan?.totalBytes]);
+
+  if (summary.loading) return <div className="ov"><div className="ov-panel ov-loading"><span className="spin"></span> Loading your overview…</div></div>;
+
+  const categories = [...(o?.categories ?? [])].filter((c) => c.totalBytes > 0).sort((a, b) => b.totalBytes - a.totalBytes);
+  const totalBytes = scan?.totalBytes ?? 0;
+  const disk = o?.folders.find((folder) => folder.folderId === scan?.folderId && folder.available && folder.totalBytes);
+  const diskUsed = disk?.totalBytes !== undefined && disk.freeBytes !== undefined ? disk.totalBytes - disk.freeBytes : undefined;
+  const large = suggestions.data?.find((t) => t.kind === "large");
+  const dup = o?.duplicates;
+  const savings = (dup?.recoverableBytes ?? 0) + (large?.bytes ?? 0);
+  const activity = [
+    ...(o?.recentHistory ?? []).map((entry) => ({
+      id: entry.operationId, at: entry.finishedAt ?? entry.startedAt, icon: ACTIVITY_ICONS[entry.kind], title: entry.title,
+      detail: entry.detail, tone: entry.status === "failed" ? "err" : entry.status === "partial" || entry.status === "partiallyUndone" ? "warn" : "ok",
+    })),
+    ...(transfers.data ?? []).map((entry) => ({
+      id: entry.transferId, at: entry.finishedAt ?? entry.startedAt, icon: entry.direction === "sent" ? Send : ArrowRightLeft,
+      title: `${entry.direction === "sent" ? "Sent" : "Received"} ${entry.title}`,
+      detail: `${entry.direction === "sent" ? "to" : "from"} ${entry.deviceName} · ${fmt(entry.totalBytes)} · ${transferStateLabel(entry.state, entry.reason)}`,
+      tone: entry.state === "failed" ? "err" : entry.state === "completed" ? "ok" : "warn",
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6);
   const lifetime = o?.lifetime;
 
   return (
-    <>
-      {summary.error && <div className="banner err" role="alert">Couldn't load the overview: {summary.error.message} ({summary.error.code})</div>}
-      <div className="dashboard-grid">
-        <DashboardCard title="Files scanned" value={s ? s.filesScanned.toLocaleString() : "—"}
-          description={s ? `${s.folderName} · ${fmt(s.totalBytes)}${s.stale ? " · files changed since this scan" : ""}` : "No folder scanned yet"}
-          action={<button className="btn sm pri" onClick={() => go("scan")}>{s ? (s.stale ? "Rescan" : "Browse files") : "Scan a folder"}</button>} />
-        <DashboardCard title="Duplicate groups" value={d && d.groupCount > 0 ? d.groupCount.toLocaleString() : "—"}
-          description={!s ? "Scan a folder first" : !d ? "Not checked yet" : d.groupCount > 0 ? `${fmt(d.recoverableBytes)} you could free · ${d.fileCount.toLocaleString()} files` : "None found"}
-          action={<button className="btn sm" disabled={!s} onClick={() => go("duplicates")}>{d && d.groupCount > 0 ? "Review duplicates" : "Find duplicates"}</button>} />
-        <DashboardCard title="Paired computers" value={o ? o.devices.paired : "—"}
-          description={o ? (o.devices.paired ? `${o.devices.online} online now` : "None paired yet") : <Failed e={summary.error} />}
-          action={<button className="btn sm pri" onClick={() => go("devices")}>Nearby devices</button>} />
-        <DashboardCard title="Last transfer" value={last ? (last.direction === "sent" ? "Sent" : "Received") : "—"}
-          description={last ? `${last.fileCount} ${last.fileCount === 1 ? "file" : "files"} · ${fmt(last.totalBytes)} · ${transferStateLabel(last.state, last.reason)}` : "No transfers yet"}
-          action={<button className="btn sm" onClick={() => go("send")}>Send files</button>} />
+    <div className="ov">
+      <div className="ov-status" role="status">
+        <span className={`ov-dot ${ping ? "ok" : "warn"}`} aria-hidden="true" />
+        <span>{ping ? "Connected" : state.backendError ?? "Connecting…"}</span>
+        <span className="ov-sep">·</span>
+        <span>{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span>
+        {scan && <><span className="ov-sep">·</span><span>Last scan {ago(scan.finishedAt)}</span></>}
+        {scan?.stale && <button className="btn sm ov-status-action" onClick={() => go("scan")}><RefreshCw size={12} aria-hidden="true" /> Files changed · Rescan</button>}
       </div>
+      {summary.error && <div className="banner err" role="alert">Couldn’t load the overview. {summary.error.message}</div>}
 
-      {lifetime && <div className="card row mt-4">
-        <b>So far FilePorter has</b>
-        <span>freed <b>{fmt(lifetime.bytesFreed)}</b></span>
-        <span>· removed <b>{lifetime.duplicatesRemoved.toLocaleString()}</b> duplicates</span>
-        <span>· organised <b>{lifetime.filesOrganised.toLocaleString()}</b> files</span>
-      </div>}
-
-      {!!o?.folders.length && <>
-        <h2 className="sect mt-4">Disk space</h2>
-        <div className="card">
-          {o.folders.map((folder) => {
-            const used = folder.totalBytes && folder.freeBytes !== undefined ? folder.totalBytes - folder.freeBytes : undefined;
-            const percent = used !== undefined && folder.totalBytes ? Math.min(100, (used / folder.totalBytes) * 100) : 0;
-            return <div className="py-2" key={folder.folderId}>
-              <div className="row"><b className="flex-1">{folder.displayName}</b>
-                <span className="small muted">{!folder.available ? "Unavailable" : folder.freeBytes !== undefined && folder.totalBytes ? `${fmt(folder.freeBytes)} free of ${fmt(folder.totalBytes)}` : "Free space unknown"}</span></div>
-              {folder.available && used !== undefined && <div className="bar mt-2" role="progressbar" aria-label={`${folder.displayName} disk usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><i style={{ width: `${percent}%` }}></i></div>}
-            </div>;
-          })}
-        </div>
-      </>}
-
-      <div className="grid g2 mt-4">
-        <div>
-          <h2 className="sect">Recent activity</h2>
-          <div className="card">
-            {o?.recentHistory.length ? o.recentHistory.map((entry) => (
-              <div className="row py-2" key={entry.operationId}>
-                <b className="flex-1">{entry.title}</b><span className="small muted">{entry.status} · {entry.detail}</span>
-              </div>
-            )) : o && <p className="small muted">No operations yet.</p>}
-            <button className="btn sm mt-2" onClick={() => go("history")}>View history</button>
+      {!scan ? (
+        <section className="ov-panel ov-empty">
+          <HardDrive size={28} strokeWidth={1.5} aria-hidden="true" />
+          <div><b>Scan a folder to see your overview</b><p>FilePorter reads file details only. Nothing changes during a scan.</p></div>
+          <button className="btn pri" onClick={() => go("scan")}>Scan a folder</button>
+        </section>
+      ) : (
+        <section className="ov-panel ov-storage" aria-labelledby="ov-storage-title">
+          <div className="ov-storage-head">
+            <div>
+              <h2 id="ov-storage-title" className="ov-eyebrow">Storage · {scan.folderName}</h2>
+              <div className="ov-storage-total"><Count value={totalBytes} format={fmt} /><span>in this folder</span></div>
+            </div>
+            <dl className="ov-figures">
+              <div><dt>Files</dt><dd><Count value={scan.filesScanned} /></dd></div>
+              <div><dt>Folders</dt><dd><Count value={scan.foldersScanned} /></dd></div>
+              {disk && <div><dt>Free on disk</dt><dd><Count value={disk.freeBytes} format={fmt} /></dd></div>}
+            </dl>
           </div>
-        </div>
-        <div>
-          <h2 className="sect">Recent transfers</h2>
-          <div className="card">
-            <Failed e={transfers.error} />
-            {transfers.data?.length ? transfers.data.map((entry) => (
-              <div className="row py-2" key={entry.transferId}>
-                <b className="flex-1">{entry.title}</b>
-                <span className="small muted">{entry.direction === "sent" ? "to" : "from"} {entry.deviceName} · {transferStateLabel(entry.state, entry.reason)}</span>
-              </div>
-            )) : !transfers.error && <p className="small muted">No transfers yet.</p>}
-            <button className="btn sm mt-2" onClick={() => go("transfers")}>View transfers</button>
+          <div className="ov-bar" role="img" aria-label={`Space by file type: ${categories.map((c) => `${CATEGORY_LABELS[c.kind]} ${fmt(c.totalBytes)}`).join(", ")}`}>
+            {categories.map((c) => <i key={c.kind} title={`${CATEGORY_LABELS[c.kind]} · ${fmt(c.totalBytes)}`}
+              style={{ width: barReady && totalBytes ? `${(c.totalBytes / totalBytes) * 100}%` : "0%", background: KIND_COLORS[c.kind] }} />)}
           </div>
+          <ul className="ov-legend">
+            {categories.map((c) => <li key={c.kind}>
+              <button type="button" onClick={() => go("categories")}>
+                <span className="ov-swatch" style={{ background: KIND_COLORS[c.kind] }} />
+                {CATEGORY_LABELS[c.kind]} <b>{fmt(c.totalBytes)}</b> <span className="muted">{c.fileCount.toLocaleString()}</span>
+              </button>
+            </li>)}
+          </ul>
+          {disk && diskUsed !== undefined && <div className="ov-disk">
+            <span>Disk</span>
+            <div className="ov-disk-bar"><i style={{ width: barReady ? `${Math.min(100, (diskUsed / disk.totalBytes!) * 100)}%` : "0%" }} /></div>
+            <span className="muted">{fmt(diskUsed)} used of {fmt(disk.totalBytes!)}</span>
+          </div>}
+        </section>
+      )}
+
+      {scan && <section aria-labelledby="ov-insights-title">
+        <h2 id="ov-insights-title" className="ov-section-title">Opportunities</h2>
+        <div className="ov-insights">
+          <Insight icon={Copy} tone="warn" title="Duplicate files" value={dup ? <Count value={dup.fileCount} /> : "Not checked"}
+            detail={dup ? (dup.groupCount ? `${dup.groupCount.toLocaleString()} groups · ${fmt(dup.recoverableBytes)} reclaimable` : "No duplicates found") : "Run a check to find identical copies."}
+            action={dup ? "Review" : "Check now"} onAction={() => go("duplicates")} />
+          <Insight icon={FileStack} tone="err" title="Large files" loading={suggestions.loading}
+            value={large ? <Count value={large.count} /> : "—"}
+            detail={large ? `${fmt(large.bytes)} in files over the large-file size` : suggestions.error ? "Couldn’t load large files." : "Available after a scan."}
+            action="Review" onAction={() => go("scan")} />
+          <Insight icon={Sparkles} tone="ok" title="Potential savings" loading={suggestions.loading}
+            value={<Count value={savings} format={fmt} />}
+            detail="Duplicates plus large files you could remove or archive." action="See suggestions" onAction={() => go("categories")} />
+          <Insight icon={FolderInput} tone="info" title="Files to organise" loading={organisable.loading}
+            value={organisable.data !== undefined ? <Count value={organisable.data} /> : "—"}
+            detail={organisable.error ? "Couldn’t prepare a preview." : organisable.data ? "Could be sorted into category folders." : "Everything is already in place."}
+            action="Organise" onAction={() => go("categories")} />
         </div>
+      </section>}
+
+      <div className="ov-columns">
+        <section className="ov-panel" aria-labelledby="ov-activity-title">
+          <div className="ov-panel-head"><h2 id="ov-activity-title" className="ov-section-title">Recent activity</h2><button className="btn sm ghost" onClick={() => go("history")}>View all</button></div>
+          {activity.length ? <ul className="ov-activity">
+            {activity.map((item, index) => {
+              const Icon = item.icon;
+              return <li key={item.id} style={{ animationDelay: `${index * 40}ms` }}>
+                <span className={`ov-activity-icon tone-${item.tone}`}><Icon size={14} strokeWidth={2} aria-hidden="true" /></span>
+                <span className="ov-activity-body"><b>{item.title}</b><span>{item.detail}</span></span>
+                <time dateTime={item.at}>{ago(item.at)}</time>
+              </li>;
+            })}
+          </ul> : <p className="ov-empty-text">No activity yet. Organising, removing duplicates and transfers appear here.</p>}
+        </section>
+
+        <section className="ov-panel" aria-labelledby="ov-actions-title">
+          <h2 id="ov-actions-title" className="ov-section-title">Quick actions</h2>
+          <div className="ov-actions">
+            {([
+              [FolderInput, "Organise files", "Sort by type or date", "categories"],
+              [Copy, "Find duplicates", "Free up space safely", "duplicates"],
+              [FileStack, "Review large files", "Biggest files first", "scan"],
+              [Send, "Share files", "Send to a nearby computer", "send"],
+            ] as const).map(([Icon, label, hint, page]) => (
+              <button key={label} type="button" className="ov-action" onClick={() => go(page)}>
+                <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
+                <span><b>{label}</b><small>{hint}</small></span>
+              </button>
+            ))}
+          </div>
+          {lifetime && (lifetime.bytesFreed > 0 || lifetime.filesOrganised > 0 || lifetime.duplicatesRemoved > 0) && <p className="ov-lifetime">
+            So far FilePorter freed <b><Count value={lifetime.bytesFreed} format={fmt} /></b>, removed <b><Count value={lifetime.duplicatesRemoved} /></b> duplicates and organised <b><Count value={lifetime.filesOrganised} /></b> files.
+          </p>}
+          {o && <p className="ov-devices">{o.devices.paired ? `${o.devices.paired} paired ${o.devices.paired === 1 ? "computer" : "computers"} · ${o.devices.online} online` : "No paired computers yet"} <button className="btn sm ghost" onClick={() => go("devices")}>Nearby devices</button></p>}
+        </section>
       </div>
-    </>
+    </div>
   );
 }
