@@ -519,3 +519,27 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 }
 .field-hint{display:block;margin-top:4px;font-size:11px;line-height:1.35;color:var(--ink2)}
 .rule-existing{flex:none;gap:6px;white-space:nowrap;color:var(--ink)}
+.settings-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;align-items:start;max-width:980px}
+.settings-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:0}
+.settings-nav button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:9px 12px;border:0;border-radius:var(--control-radius);background:transparent;color:var(--ink);text-align:left;font-size:13px;font-weight:600}
+.settings-nav button small{color:var(--ink2);font-size:11px;font-weight:400}
+.settings-nav button:hover{background:var(--surf3)}
+.settings-nav button.on{background:var(--surf3);box-shadow:inset 3px 0 0 var(--acc)}
+.settings-panel{min-width:0;padding:4px 0 24px}
+.settings-panel>h2{margin:0 0 12px;font-size:18px}
+.settings-panel .themes-card{margin-bottom:8px}
+.set-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.set-label label,.set-label>span{font-size:13px;font-weight:600;color:var(--ink)}
+.set-label p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink2)}
+.set-control{display:flex;justify-content:flex-end;min-width:0}
+.set-control>select,.set-control>input[type=text],.set-control>textarea{width:100%}
+.set-control textarea{resize:vertical}
+.set-more{margin-top:14px;padding:10px 0;border-top:1px solid var(--line)}
+.set-more>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
+.set-list{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.set-list-row{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.set-list-row:last-child{border-bottom:0}
+.set-list>p{padding:10px 14px;margin:0}
+.set-shortcuts td{padding:3px 0 3px 12px}
+.settings-savebar{position:sticky;bottom:12px;display:flex;align-items:center;gap:8px;margin-top:18px;padding:10px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--surf);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:13px}
+@container content (max-width:700px){.settings-layout{grid-template-columns:minmax(0,1fr)}.settings-nav{position:static;flex-direction:row;flex-wrap:wrap}.settings-nav button small{display:none}.set-row{grid-template-columns:minmax(0,1fr)}.set-control{justify-content:flex-start}}

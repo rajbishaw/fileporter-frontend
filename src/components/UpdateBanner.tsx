@@ -7,10 +7,10 @@ import { useApp } from "../state/AppContext";
 
 const DAY = 86_400_000;
 
-/** Checks for a signed update at launch and daily; the backend returns null for dev and Store builds. */
+/** Checks for a signed update at launch and daily; the backend itself returns null for dev and Store builds. */
 export function useUpdateCheck() {
   const { state } = useApp();
-  const supported = !import.meta.env.DEV && hasCommand(state.backend?.ping, "app_update_check");
+  const supported = hasCommand(state.backend?.ping, "app_update_check");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const check = useCallback(async () => {

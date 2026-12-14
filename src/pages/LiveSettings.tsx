@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { DuplicateAction } from "@bindings/DuplicateAction";
@@ -9,7 +9,6 @@ import type { Settings } from "@bindings/Settings";
 import { api } from "../backend/api";
 import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
-import { SettingsActions } from "../components/SettingsActions";
 import { useUpdateCheck } from "../components/UpdateBanner";
 import { errorDetail } from "../lib/duplicates";
 import { Kbd } from "../components/ui";
@@ -24,6 +23,27 @@ import { ThemePicker } from "./Settings";
 const lines = (values?: string[]) => (values ?? []).join("\n");
 // Keep a trailing empty line while typing so Enter starts a new entry; changedBackendSettings drops blanks before saving.
 const parseLines = (text: string) => text.split("\n").map((line, index, all) => index === all.length - 1 ? line : line.trim()).filter((line, index, all) => line !== "" || index === all.length - 1);
+
+type Section = "general" | "files" | "duplicates" | "sharing" | "folders" | "about";
+const SECTIONS: { id: Section; label: string; hint: string }[] = [
+  { id: "general", label: "General", hint: "Look and safety" },
+  { id: "files", label: "Files & history", hint: "Watching, history, categories" },
+  { id: "duplicates", label: "Duplicates", hint: "Default action, exclusions" },
+  { id: "sharing", label: "Sharing", hint: "Name, visibility, transfers" },
+  { id: "folders", label: "Folder access", hint: "Folders FilePorter can use" },
+  { id: "about", label: "About & updates", hint: "Version, shortcuts" },
+];
+
+function SettingRow({ title, hint, htmlFor, children }: { title: string; hint?: ReactNode; htmlFor?: string; children: ReactNode }) {
+  return <div className="set-row">
+    <div className="set-label">{htmlFor ? <label htmlFor={htmlFor}>{title}</label> : <span>{title}</span>}{hint && <p>{hint}</p>}</div>
+    <div className="set-control">{children}</div>
+  </div>;
+}
+
+function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return <button type="button" className={`toggle ${checked ? "on" : ""}`} role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}></button>;
+}
 
 export function LiveSettings() {
   const { state, update, setSettingsGuard } = useApp();
@@ -40,6 +60,9 @@ export function LiveSettings() {
   const patch = settings && draft ? changedBackendSettings(settings, draft) : {};
   const updates = useUpdateCheck();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [section, setSection] = useState<Section>("general");
   const dirty = Object.keys(patch).length > 0 || theme !== savedTheme;
 
   const load = async () => {
@@ -161,88 +184,53 @@ export function LiveSettings() {
     }
   };
 
-  return (
-    <div className="grid g2 settings-theme-preview" data-theme={theme}>
-      <SettingsActions dirty={dirty} busy={busy || !settings} onSave={() => { void save(); }} onDiscard={discard} />
-      {message && <div className={`banner ${message.type === "error" ? "err" : "ok"} col-span-2`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
-      {error && <div className="banner err col-span-2" role="alert">{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message} ({error.code})</div>}
-      {!draft ? <div className="card">{error ? error.retryable && <button className="btn" onClick={() => { void load(); }}>Try again</button> : "Loading settings…"}</div> : (
-        <>
-          <div className="card">
-            <b>How file locations are shown</b>
-            <div className="fld mt-2.5">
-              <select aria-label="Path display mode" value={draft.pathDisplayMode} disabled={busy} onChange={(e) => change({ pathDisplayMode: e.target.value as PathDisplayMode })}>
-                <option value="friendly">Friendly labels</option><option value="short">Shortened path</option><option value="full">Full path</option>
-              </select>
-            </div>
-            <b>Safety defaults</b>
-            <div className="fld mt-2.5">
-              <label htmlFor="conflict-policy">When a file name already exists</label>
-              <select id="conflict-policy" value={draft.defaultConflictPolicy} disabled={busy} onChange={(e) => change({ defaultConflictPolicy: e.target.value as ConflictPolicy })}>
-                <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace (requires confirmation)</option>
-              </select>
-            </div>
-            <div className="fld">
-              <label htmlFor="duplicate-action">Default duplicate action</label>
-              <select id="duplicate-action" value={draft.defaultDuplicateAction} disabled={busy} onChange={(e) => change({ defaultDuplicateAction: e.target.value as DuplicateAction })}>
-                <option value="trash">{state.backend?.capabilities.trashLabel ?? "Trash"}</option><option value="moveToReview">Move to review folder</option>
-              </select>
-            </div>
-            <b>Duplicate exclusions</b>
-            <p className="small muted">Files in these folders, or matching these names, are never listed as duplicates. One per line.</p>
-            <div className="fld mt-2.5">
-              <label htmlFor="dup-exclude-folders">Folders (inside a granted folder, e.g. code/archive)</label>
-              <textarea id="dup-exclude-folders" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.folders)}
-                onChange={(e) => change({ duplicateExclusions: { folders: parseLines(e.target.value), patterns: draft.duplicateExclusions?.patterns ?? [] } })} />
-            </div>
-            <div className="fld">
-              <label htmlFor="dup-exclude-patterns">Name patterns (e.g. *.tf, LICENSE)</label>
-              <textarea id="dup-exclude-patterns" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.patterns)}
-                onChange={(e) => change({ duplicateExclusions: { folders: draft.duplicateExclusions?.folders ?? [], patterns: parseLines(e.target.value) } })} />
-            </div>
-          </div>
-          <div className="card">
-            <b>Sharing</b>
-            <div className="fld mt-2.5">
-              <label htmlFor="device-name">This computer’s name</label>
-              <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
-            </div>
-            <label className="row mt-2"><input type="checkbox" checked={draft.discoverable} disabled={busy} onChange={(e) => change({ discoverable: e.target.checked })} /> Let nearby computers find this one</label>
-            <p className="small muted">When off, new pairing requests are refused. Paired computers can still send.</p>
-            {state.backend?.capabilities.keepAwake && <label className="row mt-2"><input type="checkbox" checked={draft.keepAwakeDuringTransfers} disabled={busy} onChange={(e) => change({ keepAwakeDuringTransfers: e.target.checked })} /> Keep this computer awake during transfers</label>}
-            <div className="fld mt-2.5">
-              <label htmlFor="upload-limit">Limit upload speed (MB/s)</label>
-              <input id="upload-limit" type="number" min={0} step={0.5} placeholder="No limit" disabled={busy}
-                value={draft.bandwidthLimitKbps ? kbpsToMegabytesPerSecond(draft.bandwidthLimitKbps) : ""}
-                onChange={(e) => change({ bandwidthLimitKbps: megabytesPerSecondToKbps(Number(e.target.value) || 0) })} />
-              <span className="small muted">Leave empty for no limit. Applies to running transfers straight away.</span>
-            </div>
-            <div className="fld">
-              <label htmlFor="receive-folder">Save received files to</label>
-              <select id="receive-folder" value={draft.defaultReceiveFolderId ?? ""} disabled={busy || !foldersLoaded}
-                onChange={(e) => change({ defaultReceiveFolderId: e.target.value || undefined })}>
-                <option value="">Downloads</option>
-                {folders.filter((folder) => folder.available || folder.id === draft.defaultReceiveFolderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
-              </select>
-            </div>
-          </div>
-        </>
-      )}
-      {draft && <div className="card">
-        <b>Files and history</b>
-        <label className="row mt-2"><input type="checkbox" checked={draft.watchFolders} disabled={busy} onChange={(e) => change({ watchFolders: e.target.checked })} /> Watch scanned folders for changes</label>
-        <p className="small muted">FilePorter tells you when files change after a scan, and rules set to run on change can suggest tidying.</p>
-        <div className="fld mt-2.5">
-          <label htmlFor="history-retention">Keep file-by-file history for (days)</label>
-          <input id="history-retention" type="number" min={0} disabled={busy} value={draft.historyRetentionDays}
-            onChange={(e) => change({ historyRetentionDays: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
-          <span className="small muted">0 keeps everything. Older operations stay listed but can’t be undone.</span>
-        </div>
-        <b>File categories</b>
-        <p className="small muted">Add extensions to a category (comma-separated, e.g. heic, raw). Changes apply from the next scan.</p>
+  const checkUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateNote(null);
+    const next = await updates.check();
+    setCheckingUpdate(false);
+    if (!updates.error) setUpdateNote(next ? null : "You’re on the latest version.");
+  };
+  const installUpdate = async () => {
+    setInstalling(true);
+    try { await api.appUpdateInstall(); }
+    catch (e) {
+      const failure = toAppError(e);
+      setUpdateNote(failure.code === "E_NOT_FOUND" ? "You’re on the latest version." : failure.code === "E_INTERNAL" ? "The update couldn’t be installed. Nothing was changed; try again later." : failure.message);
+      if (failure.code === "E_NOT_FOUND") updates.setUpdate(null);
+    } finally { setInstalling(false); }
+  };
+  const trashLabel = state.backend?.capabilities.trashLabel ?? "Trash";
+  const content: Record<Section, ReactNode> = !draft ? {} as Record<Section, ReactNode> : {
+    general: <>
+      <ThemePicker value={theme} disabled={busy || !settings} onChange={(next) => { setTheme(next); setMessage(null); }} />
+      <SettingRow title="Show file locations as" hint="How paths appear across the app." htmlFor="path-mode">
+        <select id="path-mode" value={draft.pathDisplayMode} disabled={busy} onChange={(e) => change({ pathDisplayMode: e.target.value as PathDisplayMode })}>
+          <option value="friendly">Friendly labels</option><option value="short">Shortened path</option><option value="full">Full path</option>
+        </select>
+      </SettingRow>
+      <SettingRow title="When a file name already exists" hint="Used when organising or moving files." htmlFor="conflict-policy">
+        <select id="conflict-policy" value={draft.defaultConflictPolicy} disabled={busy} onChange={(e) => change({ defaultConflictPolicy: e.target.value as ConflictPolicy })}>
+          <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace (asks first)</option>
+        </select>
+      </SettingRow>
+    </>,
+    files: <>
+      <SettingRow title="Watch folders for changes" hint="Tells you when files change after a scan.">
+        <Toggle label="Watch folders for changes" checked={draft.watchFolders} disabled={busy} onChange={(on) => change({ watchFolders: on })} />
+      </SettingRow>
+      <SettingRow title="Keep undo history for" hint="0 keeps everything. Older operations stay listed but can’t be undone." htmlFor="history-retention">
+        <div className="row"><input id="history-retention" className="w-[90px]" type="number" min={0} disabled={busy} value={draft.historyRetentionDays}
+          onChange={(e) => change({ historyRetentionDays: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /><span className="small muted">days</span></div>
+      </SettingRow>
+      <SettingRow title="Dismissed suggestions" hint="Bring back suggestions you chose “Not now” for.">
+        <button className="btn sm" disabled={busy} onClick={() => { void restoreSuggestions(); }}>Show them again</button>
+      </SettingRow>
+      <details className="set-more">
+        <summary>Customise file categories</summary>
+        <p className="small muted">Add extensions to a category, separated by commas (e.g. heic, raw). Applies from the next scan.</p>
         {(Object.keys(CATEGORY_LABELS) as FileKind[]).filter((kind) => kind !== "other").map((kind) => (
-          <div className="fld" key={kind}>
-            <label htmlFor={`category-${kind}`}>{CATEGORY_LABELS[kind]}</label>
+          <SettingRow key={kind} title={CATEGORY_LABELS[kind]} htmlFor={`category-${kind}`}>
             <input id={`category-${kind}`} type="text" disabled={busy} placeholder="Default extensions"
               value={(draft.categoryExtensions[kind] ?? []).join(", ")}
               onChange={(e) => {
@@ -251,52 +239,110 @@ export function LiveSettings() {
                 if (values.some(Boolean) || e.target.value.includes(",")) next[kind] = values; else delete next[kind];
                 change({ categoryExtensions: next });
               }} />
-          </div>
+          </SettingRow>
         ))}
-        <button className="btn sm" disabled={busy || !Object.keys(draft.categoryExtensions).length} onClick={() => change({ categoryExtensions: {} })}>Reset categories to defaults</button>
-        <b className="block mt-3">Suggestions</b>
-        <p className="small muted">Bring back suggestions you chose “Not now” for. This happens straight away.</p>
-        <button className="btn sm" disabled={busy} onClick={() => { void restoreSuggestions(); }}>Show dismissed suggestions again</button>
-      </div>}
-      <div className="card">
-        <b>Folder access</b>
-        <p className="small muted">Folder access changes take effect immediately.</p>
-        {!foldersLoaded ? <p className="small muted">Folder access has not been loaded.</p> : folders.length === 0 && <p className="small muted">No folders granted.</p>}
+        <button className="btn sm mt-2" disabled={busy || !Object.keys(draft.categoryExtensions).length} onClick={() => change({ categoryExtensions: {} })}>Reset to defaults</button>
+      </details>
+    </>,
+    duplicates: <>
+      <SettingRow title="Remove duplicates by" hint="The action offered first on the Duplicates page." htmlFor="duplicate-action">
+        <select id="duplicate-action" value={draft.defaultDuplicateAction} disabled={busy} onChange={(e) => change({ defaultDuplicateAction: e.target.value as DuplicateAction })}>
+          <option value="trash">Moving to {trashLabel}</option><option value="moveToReview">Moving to a review folder</option>
+        </select>
+      </SettingRow>
+      <SettingRow title="Never check these folders" hint="One per line, inside a granted folder (e.g. code/archive)." htmlFor="dup-exclude-folders">
+        <textarea id="dup-exclude-folders" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.folders)}
+          onChange={(e) => change({ duplicateExclusions: { folders: parseLines(e.target.value), patterns: draft.duplicateExclusions?.patterns ?? [] } })} />
+      </SettingRow>
+      <SettingRow title="Never check these names" hint="One per line, wildcards allowed (e.g. *.tf, LICENSE)." htmlFor="dup-exclude-patterns">
+        <textarea id="dup-exclude-patterns" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.patterns)}
+          onChange={(e) => change({ duplicateExclusions: { folders: draft.duplicateExclusions?.folders ?? [], patterns: parseLines(e.target.value) } })} />
+      </SettingRow>
+    </>,
+    sharing: <>
+      <SettingRow title="This computer’s name" hint="What nearby computers see." htmlFor="device-name">
+        <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
+      </SettingRow>
+      <SettingRow title="Visible to nearby computers" hint="When off, new pairing requests are refused. Paired computers can still send.">
+        <Toggle label="Visible to nearby computers" checked={draft.discoverable} disabled={busy} onChange={(on) => change({ discoverable: on })} />
+      </SettingRow>
+      {state.backend?.capabilities.keepAwake && <SettingRow title="Stay awake during transfers" hint="Closing the lid still puts the computer to sleep.">
+        <Toggle label="Stay awake during transfers" checked={draft.keepAwakeDuringTransfers} disabled={busy} onChange={(on) => change({ keepAwakeDuringTransfers: on })} />
+      </SettingRow>}
+      <SettingRow title="Upload speed limit" hint="Leave empty for no limit." htmlFor="upload-limit">
+        <div className="row"><input id="upload-limit" className="w-[90px]" type="number" min={0} step={0.5} placeholder="None" disabled={busy}
+          value={draft.bandwidthLimitKbps ? kbpsToMegabytesPerSecond(draft.bandwidthLimitKbps) : ""}
+          onChange={(e) => change({ bandwidthLimitKbps: megabytesPerSecondToKbps(Number(e.target.value) || 0) })} /><span className="small muted">MB/s</span></div>
+      </SettingRow>
+      <SettingRow title="Save received files to" htmlFor="receive-folder">
+        <select id="receive-folder" value={draft.defaultReceiveFolderId ?? ""} disabled={busy || !foldersLoaded}
+          onChange={(e) => change({ defaultReceiveFolderId: e.target.value || undefined })}>
+          <option value="">Default (Downloads)</option>
+          {folders.filter((folder) => folder.available || folder.id === draft.defaultReceiveFolderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+        </select>
+      </SettingRow>
+    </>,
+    folders: <>
+      <p className="small muted">FilePorter can only see and change files in these folders. Changes here apply straight away.</p>
+      <div className="set-list">
+        {!foldersLoaded ? <p className="small muted">Loading…</p> : !folders.length && <p className="small muted">No folders yet.</p>}
         {folders.map((folder) => (
-          <div className="row mt-2" key={folder.id}>
+          <div className="set-list-row" key={folder.id}>
             <span className="flex-1">{folder.displayName} {!folder.available && <span className="chip warn">Unavailable</span>}</span>
             <button className="btn sm" disabled={busy || state.liveScan.status === "scanning"} onClick={() => { void revoke(folder.id); }}>Remove</button>
           </div>
         ))}
-        <button className="btn sm mt-2" disabled={busy} onClick={() => { void grant(); }}>Grant folder…</button>
       </div>
-      <div className="card">
-        <b>About FilePorter</b>
-        {state.backend && <p className="small">Version {state.backend.ping.appVersion}</p>}
-        {updates.supported && <div className="row mt-2">
-          <button className="btn sm" disabled={checkingUpdate} onClick={() => { setCheckingUpdate(true); void updates.check().then((next) => setMessage({ type: "success", text: next ? `FilePorter ${next.version} is available. Use “Restart to update” at the top of the window.` : "FilePorter is up to date." })).finally(() => setCheckingUpdate(false)); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>
-          {updates.error && <span className="small text-err">{updates.error}</span>}
-        </div>}
-        <b className="block mt-3">Backend and platform</b>
-        {state.backend ? (
-          <>
-            <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>
-            {state.backend.ping.contractVersion !== BACKEND_CONTRACT_VERSION && <p className="banner warn">Expected backend contract {BACKEND_CONTRACT_VERSION}.</p>}
-            <p className="small">File manager: {state.backend.capabilities.fileManagerLabel} · Trash: {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Unavailable"}</p>
-            <p className="small muted">Background monitoring: {state.backend.capabilities.folderMonitoring ? "Available" : "Unavailable"} · Resumable transfers: {state.backend.capabilities.resumableTransfers ? "Available" : "Unavailable"}</p>
-          </>
-        ) : <p className="small muted">{state.backendError ?? "Connecting…"}</p>}
-      </div>
-      <div className="card">
-        <b>Keyboard shortcuts</b>
-        <table className="small mt-2"><tbody>
+      <button className="btn sm pri mt-3" disabled={busy} onClick={() => { void grant(); }}>＋ Add a folder…</button>
+    </>,
+    about: <>
+      <SettingRow title="Version" hint={state.backend ? undefined : state.backendError ?? "Connecting…"}>
+        <b>{state.backend?.ping.appVersion ?? "—"}</b>
+      </SettingRow>
+      <SettingRow title="Updates" hint={updates.update ? `FilePorter ${updates.update.version} is ready to install.${updates.update.notes ? ` ${updates.update.notes}` : ""}`
+        : updates.error ?? updateNote ?? (import.meta.env.DEV ? "Development builds don’t update themselves; installed releases check daily." : "FilePorter checks for updates every day.")}>
+        {!updates.supported ? <span className="small muted">Not available in this version</span>
+          : updates.update ? <button className="btn sm pri" disabled={installing} onClick={() => { void installUpdate(); }}>{installing ? "Updating…" : "Restart to update"}</button>
+          : <button className="btn sm" disabled={checkingUpdate} onClick={() => { void checkUpdates(); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>}
+      </SettingRow>
+      <SettingRow title="Keyboard shortcuts">
+        <table className="small set-shortcuts"><tbody>
           <tr><td>Choose a folder to scan</td><td><Kbd>{mod}</Kbd> <Kbd>O</Kbd></td></tr>
           <tr><td>Search files</td><td><Kbd>{mod}</Kbd> <Kbd>F</Kbd></td></tr>
-          <tr><td>Undo the latest operation</td><td><Kbd>{mod}</Kbd> <Kbd>Z</Kbd></td></tr>
+          <tr><td>Undo the latest change</td><td><Kbd>{mod}</Kbd> <Kbd>Z</Kbd></td></tr>
         </tbody></table>
-        <p className="small muted">Undo opens a confirmation before changing files.</p>
-      </div>
-      <ThemePicker value={theme} disabled={busy || !settings} onChange={(next) => { setTheme(next); setMessage(null); }} />
+      </SettingRow>
+      {state.backend && <details className="set-more">
+        <summary>Technical details</summary>
+        <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>
+        {state.backend.ping.contractVersion !== BACKEND_CONTRACT_VERSION && <p className="banner warn">Expected backend contract {BACKEND_CONTRACT_VERSION}.</p>}
+        <p className="small">File manager: {state.backend.capabilities.fileManagerLabel} · Trash: {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Unavailable"}</p>
+        <p className="small muted">Folder watching: {state.backend.capabilities.folderMonitoring ? "Available" : "Unavailable"} · Resumable transfers: {state.backend.capabilities.resumableTransfers ? "Available" : "Unavailable"}</p>
+      </details>}
+    </>,
+  };
+  const current = SECTIONS.find((item) => item.id === section)!;
+
+  return (
+    <div className="settings-layout settings-theme-preview" data-theme={theme}>
+      <nav className="settings-nav" aria-label="Settings sections">
+        {SECTIONS.map((item) => <button key={item.id} type="button" aria-current={section === item.id ? "page" : undefined}
+          className={section === item.id ? "on" : ""} onClick={() => setSection(item.id)}>
+          <span>{item.label}</span><small>{item.hint}</small>
+        </button>)}
+      </nav>
+      <section className="settings-panel" aria-labelledby="settings-section-title">
+        <h2 id="settings-section-title">{current.label}</h2>
+        {message && <div className={`banner ${message.type === "error" ? "err" : "ok"}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
+        {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "Something went wrong. Please try again." : error.message}</div>}
+        {!draft ? <p className="small muted">{error ? error.retryable && <button className="btn" onClick={() => { void load(); }}>Try again</button> : "Loading settings…"}</p>
+          : <div key={section} className="suggestions-fade">{content[section]}</div>}
+        {dirty && <div className="settings-savebar" role="status">
+          <span className="flex-1">You have unsaved changes.</span>
+          <button type="button" className="btn sm" disabled={busy} onClick={discard}>Discard</button>
+          <button type="button" className="btn sm pri" disabled={busy} onClick={() => { void save(); }}>{busy ? "Saving…" : "Save changes"}</button>
+        </div>}
+      </section>
     </div>
   );
 }
