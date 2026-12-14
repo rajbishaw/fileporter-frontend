@@ -359,9 +359,18 @@ export function LiveCategories() {
         <p className="category-scan">Last scan: <b>{scan.folderName}</b></p>
         <div className="category-controls">
           <label className="category-field" htmlFor="organize-destination"><span>Destination</span>
-            <select id="organize-destination" value={destination} disabled={busy || !!operationId} onChange={(e) => { setDestination(e.target.value); setPlan(null); }}>
-              <option value="">Scanned folder</option>
+            <select id="organize-destination" value={destination} disabled={busy || !!operationId} onChange={(e) => {
+              if (e.target.value !== "__add_folder__") { setDestination(e.target.value); setPlan(null); return; }
+              api.foldersGrant({ title: "Choose where to organise files" }).then(({ folder }) => {
+                if (!folder) return;
+                setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
+                setDestination(folder.id === scan.folderId ? "" : folder.id);
+                setPlan(null);
+              }).catch((err: unknown) => setError(toAppError(err)));
+            }}>
+              <option value="">Scanned folder ({scan.folderName})</option>
               {folders.filter((folder) => folder.available && folder.id !== scan.folderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+              <option value="__add_folder__">Choose another folder…</option>
             </select>
           </label>
           <label className="category-field" htmlFor="organize-kind"><span>File category</span>

@@ -48,6 +48,8 @@ function actText(a: RuleAction, folders: GrantedFolder[]) {
   return `${a.type === "copy" ? "Copy" : "Move"} to ${[f ? f.displayName : "(folder removed)", ...a.destination].join(" › ")}`;
 }
 
+const ADD_FOLDER = "__add_folder__";
+
 function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   rule: Rule | null; folders: GrantedFolder[]; scanFolderId?: string; onSaved: () => void; onClose: () => void;
 }) {
@@ -59,7 +61,8 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   const [type, setType] = useState<CondType>(startType);
   const [value, setValue] = useState(startValue);
   const [act, setAct] = useState<RuleAction["type"]>(action?.type ?? "move");
-  const usable = folders.filter((f) => f.available);
+  const [granted, setGranted] = useState(folders);
+  const usable = granted.filter((f) => f.available);
   const [folderId, setFolderId] = useState(action && action.type !== "rename" ? action.destFolderId : scanFolderId ?? usable[0]?.id ?? "");
   const [dest, setDest] = useState(action && action.type !== "rename" ? action.destination.join(" / ") : "");
   const [useExisting, setUseExisting] = useState(usesExistingFolder(rule?.id));
@@ -106,7 +109,18 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
       <div className="fld"><label htmlFor="rule-act">Then…</label><select id="rule-act" value={act} onChange={(e) => setAct(e.target.value as RuleAction["type"])}><option value="move">Move to</option><option value="copy">Copy to</option><option value="rename">Rename using pattern</option></select></div>
       {act !== "rename"
         ? <div className="fld"><label htmlFor="rule-folder">Destination</label><div className="row">
-            <select id="rule-folder" aria-label="Destination folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>{usable.length ? usable.map((f) => <option key={f.id} value={f.id}>{f.displayName}</option>) : <option value="">Add a folder in Settings first</option>}</select>
+            <select id="rule-folder" aria-label="Destination folder" value={folderId} onChange={(e) => {
+              if (e.target.value !== ADD_FOLDER) { setFolderId(e.target.value); return; }
+              api.foldersGrant({ title: "Choose a destination folder" }).then(({ folder }) => {
+                if (!folder) return;
+                setGranted((items) => [...items.filter((item) => item.id !== folder.id), folder]);
+                setFolderId(folder.id);
+              }).catch((err: unknown) => setError(toAppError(err)));
+            }}>
+              {!usable.length && <option value="">Choose a folder…</option>}
+              {usable.map((f) => <option key={f.id} value={f.id}>{f.displayName}</option>)}
+              <option value={ADD_FOLDER}>Choose another folder…</option>
+            </select>
             <span className="muted">›</span>
             <input type="text" className="flex-1 min-w-[220px]" aria-label="Folder to move files into" value={dest} placeholder="Folder name, e.g. T or Finance / Receipts" onChange={(e) => setDest(e.target.value)} />
             <label className="row small rule-existing" title="What happens when this folder is already there">
