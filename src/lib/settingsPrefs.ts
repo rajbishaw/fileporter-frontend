@@ -70,9 +70,12 @@ export function changedBackendSettings(saved: Settings, draft: Settings): Settin
   }
   // An absent receive folder means Downloads; "" clears it.
   if ((draft.defaultReceiveFolderId ?? "") !== (saved.defaultReceiveFolderId ?? "")) patch.defaultReceiveFolderId = draft.defaultReceiveFolderId ?? "";
-  const noExclusions = { folders: [], patterns: [] };
-  if (stable(draft.duplicateExclusions ?? noExclusions) !== stable(saved.duplicateExclusions ?? noExclusions)) {
-    patch.duplicateExclusions = draft.duplicateExclusions ?? noExclusions;
+  const exclusions = (value: Settings["duplicateExclusions"]) => ({
+    folders: (value?.folders ?? []).map((item) => item.trim()).filter(Boolean),
+    patterns: (value?.patterns ?? []).map((item) => item.trim()).filter(Boolean),
+  });
+  if (stable(exclusions(draft.duplicateExclusions)) !== stable(exclusions(saved.duplicateExclusions))) {
+    patch.duplicateExclusions = exclusions(draft.duplicateExclusions);
   }
   if (stable(draft.categoryExtensions) !== stable(saved.categoryExtensions)) patch.categoryExtensions = draft.categoryExtensions;
   return patch as SettingsPatch;

@@ -120,11 +120,16 @@ function verb(plan: Plan, trashLabel: string) {
   const files = n === 1 ? "file" : "files";
   switch (plan.actions[0]?.action) {
     case "trash": return { what: `will move to ${trashLabel}`, button: `Move ${n} to ${trashLabel}` };
+    case "trashFolder": return { what: `${n === 1 ? "folder" : "folders"} will move to ${trashLabel}`, button: `Move ${n} ${n === 1 ? "folder" : "folders"} to ${trashLabel}` };
+    case "archive": return { what: `will be zipped, checked, then moved to ${trashLabel}`, button: `Archive ${n} ${files}` };
     case "copy": return { what: "will be copied", button: `Copy ${n} ${files}` };
     case "rename": return { what: "will be renamed", button: `Rename ${n} ${files}` };
     default: return { what: "will be moved", button: `Move ${n} ${files}` };
   }
 }
+
+/** Removal plans are reviewed first; the confirm button sits above the list. */
+const reviewFirst = (kind?: Plan["kind"]) => kind === "duplicates" || kind === "cleanup";
 
 /** The preview card: every planned change, then Cancel / Apply. */
 export function PlanCard({ flow }: { flow: PlanFlow }) {
@@ -133,8 +138,9 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
   const plan = flow.plan;
   const heading = useRef<HTMLHeadingElement>(null);
   const pages = usePlanPages(plan);
+  const archive = plan?.actions.find((action) => action.action === "archive");
   useEffect(() => {
-    if (plan?.kind === "duplicates") {
+    if (reviewFirst(plan?.kind)) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: "start" });
     }
@@ -153,31 +159,34 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
   const complete = planComplete(plan);
   const w = verb(plan, trashLabel);
   const show = (path: string) => {
-    if (plan.kind === "duplicates") return path;
+    if (reviewFirst(plan.kind)) return path;
     if (state.pathMode === "full") return path;
     const parts = path.split(/[\\/]/).filter(Boolean).slice(-2);
     return state.pathMode === "friendly" ? parts.join(" › ") : `…/${parts.join("/")}`;
   };
   const controls = <div className="row mt-2">
     <button className="btn" onClick={() => flow.setPlan(null)}>Cancel</button>
-    <button className="btn pri" disabled={flow.busy || expired || !complete || !plan.actionCount || (plan.needsReplaceConfirmation && !flow.confirmed)} onClick={() => { void flow.apply(); }}>{plan.kind === "duplicates" ? `Confirm: ${w.button}` : w.button}</button>
+    <button className="btn pri" disabled={flow.busy || expired || !complete || !plan.actionCount || (plan.needsReplaceConfirmation && !flow.confirmed)} onClick={() => { void flow.apply(); }}>{reviewFirst(plan.kind) ? `Confirm: ${w.button}` : w.button}</button>
   </div>;
 
   return (
     <div className="card mt-3">
-      <h3 ref={heading} tabIndex={plan.kind === "duplicates" ? -1 : undefined}>Preview: {plan.title}</h3>
+      <h3 ref={heading} tabIndex={reviewFirst(plan.kind) ? -1 : undefined}>Preview: {plan.title}</h3>
       <p>{plan.actionCount} {plan.actionCount === 1 ? "file" : "files"} ({fmt(plan.totalBytes)}) {w.what}{plan.conflictCount ? ` · ${plan.conflictCount} name conflicts` : ""}. Nothing has changed yet.</p>
       {!complete && <div className="banner err">The backend returned an incomplete preview. Applying is disabled.</div>}
       {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button></div>}
       {!plan.actionCount && <p>No files match. Nothing would change.</p>}
-      {plan.kind === "duplicates" && <><p className="small">Review the files below, then confirm to make the changes.</p>{controls}</>}
+      {archive?.to && <p className="small">The files are zipped into <span className="path">{show(archive.to)}</span>, the zip is checked against the originals, then the originals go to {trashLabel}. Undo puts them back.</p>}
+      {!!plan.skippedProjects && <p className="small muted">{plan.skippedProjects} code {plan.skippedProjects === 1 ? "project was" : "projects were"} left out.</p>}
+      {reviewFirst(plan.kind) && <><p className="small">Review the files below, then confirm to make the changes.</p>{controls}</>}
       <div className="max-h-[400px] overflow-auto">
         <FileListView revision={plan.planId} items={pages.shown.map((a) => {
           const kind = inferFileKind(a.name);
           return {
             file: { id: a.actionId, name: a.name, kind, size: a.sizeBytes,
-              path: `${show(a.from)}${a.action === "trash" ? ` → ${trashLabel}` : a.to ? ` → ${show(a.to)}` : ""}`,
-              thumbnailId: ["image", "video", "document"].includes(kind) ? a.fileId : undefined },
+              path: `${show(a.from)}${a.action === "trash" || a.action === "trashFolder" ? ` → ${trashLabel}` : a.to && a.action !== "archive" ? ` → ${show(a.to)}` : ""}`,
+              thumbnailId: a.action !== "trashFolder" && ["image", "video", "document"].includes(kind) ? a.fileId : undefined },
+            folder: a.action === "trashFolder",
             description: <>{a.action}{a.conflict && <> · Conflict: {a.conflict.policy}{a.conflict.resolvedName && ` → ${a.conflict.resolvedName}`}</>}</>,
           };
         })} />

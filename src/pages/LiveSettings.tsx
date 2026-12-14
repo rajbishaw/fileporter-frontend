@@ -17,6 +17,10 @@ import { kbpsToMegabytesPerSecond, megabytesPerSecondToKbps } from "../lib/trans
 import { useApp } from "../state/AppContext";
 import { ThemePicker } from "./Settings";
 
+const lines = (values?: string[]) => (values ?? []).join("\n");
+// Keep a trailing empty line while typing so Enter starts a new entry; changedBackendSettings drops blanks before saving.
+const parseLines = (text: string) => text.split("\n").map((line, index, all) => index === all.length - 1 ? line : line.trim()).filter((line, index, all) => line !== "" || index === all.length - 1);
+
 export function LiveSettings() {
   const { state, update, setSettingsGuard } = useApp();
   const mod = modKey(state.plat);
@@ -163,6 +167,18 @@ export function LiveSettings() {
               <select id="duplicate-action" value={draft.defaultDuplicateAction} disabled={busy} onChange={(e) => change({ defaultDuplicateAction: e.target.value as DuplicateAction })}>
                 <option value="trash">{state.backend?.capabilities.trashLabel ?? "Trash"}</option><option value="moveToReview">Move to review folder</option>
               </select>
+            </div>
+            <b>Duplicate exclusions</b>
+            <p className="small muted">Files in these folders, or matching these names, are never listed as duplicates. One per line.</p>
+            <div className="fld mt-2.5">
+              <label htmlFor="dup-exclude-folders">Folders (inside a granted folder, e.g. code/archive)</label>
+              <textarea id="dup-exclude-folders" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.folders)}
+                onChange={(e) => change({ duplicateExclusions: { folders: parseLines(e.target.value), patterns: draft.duplicateExclusions?.patterns ?? [] } })} />
+            </div>
+            <div className="fld">
+              <label htmlFor="dup-exclude-patterns">Name patterns (e.g. *.tf, LICENSE)</label>
+              <textarea id="dup-exclude-patterns" rows={3} disabled={busy} value={lines(draft.duplicateExclusions?.patterns)}
+                onChange={(e) => change({ duplicateExclusions: { folders: draft.duplicateExclusions?.folders ?? [], patterns: parseLines(e.target.value) } })} />
             </div>
           </div>
           <div className="card">

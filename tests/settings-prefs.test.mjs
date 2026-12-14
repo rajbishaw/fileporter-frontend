@@ -52,3 +52,10 @@ test("backend patch covers 0.7.0 settings and clears the receive folder", () => 
   const { duplicateExclusions: __, ...none } = saved;
   assert.deepEqual(changedBackendSettings(saved, none), { duplicateExclusions: { folders: [], patterns: [] } });
 });
+
+test("blank exclusion lines are not saved", () => {
+  const saved = { duplicateExclusions: { folders: ["a"], patterns: [] } };
+  assert.deepEqual(changedBackendSettings(saved, { duplicateExclusions: { folders: ["a", ""], patterns: [] } }), {});
+  assert.deepEqual(changedBackendSettings(saved, { duplicateExclusions: { folders: ["a", " b "], patterns: [""] } }),
+    { duplicateExclusions: { folders: ["a", "b"], patterns: [] } });
+});
