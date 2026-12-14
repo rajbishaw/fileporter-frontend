@@ -142,7 +142,7 @@ export function LiveTransfers() {
             return <section key={group} aria-label={group === "active" ? "Active transfers" : "Earlier transfers"}>
               <h2 className="ov-section-title">{group === "active" ? "Active" : "Earlier"}</h2>
               <ul className="xfer-list">
-                {list.map((entry) => {
+                {list.map((entry, rowIndex) => {
                   const progress = transferProgress[entry.transferId];
                   const active = ACTIVE_TRANSFER_STATES.includes(entry.state);
                   const retryable = entry.direction === "sent" && (entry.state === "cancelled" || entry.state === "declined" || (entry.state === "failed" && entry.error?.retryable));
@@ -160,7 +160,8 @@ export function LiveTransfers() {
                   const flowing = entry.state === "transferring" || entry.state === "verifying";
                   const from = entry.direction === "sent" ? "This computer" : entry.deviceName;
                   const to = entry.direction === "sent" ? entry.deviceName : "This computer";
-                  return <li key={entry.transferId} className={`xfer-row state-${entry.state}`}>
+                  // Index keeps keys unique even if the backend repeats an id.
+                  return <li key={`${entry.transferId}:${rowIndex}`} className={`xfer-row state-${entry.state}`}>
                     <div className="xfer-main">
                       <span className="xfer-icon"><KindIcon size={16} strokeWidth={1.8} aria-hidden="true" /></span>
                       <div className="xfer-text">

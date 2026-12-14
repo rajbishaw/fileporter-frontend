@@ -74,6 +74,12 @@ export function LiveSettings() {
   }, [upToDate]);
   const [installing, setInstalling] = useState(false);
   const [section, setSection] = useState<Section>("general");
+  // Success messages clear themselves; errors stay until the next change or save.
+  useEffect(() => {
+    if (message?.type !== "success") return;
+    const timer = window.setTimeout(() => setMessage(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [viewSize, setViewSize] = useFileViewSize();
   useEffect(() => {

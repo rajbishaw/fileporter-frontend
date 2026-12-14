@@ -190,10 +190,9 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
 .suggestion-select input:checked,.suggestion-select-all input:checked{background:#15803d;border-color:#15803d}
 .suggestion-select input:checked::after,.suggestion-select-all input:checked::after{content:"";display:block;width:5px;height:9px;margin:1px 0 0 5px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .suggestion-select input:disabled,.suggestion-select-all input:disabled{opacity:.5;cursor:not-allowed}
-.suggestions-launcher{position:absolute;right:20px;bottom:18px;z-index:20;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:50%;background:var(--surf2);color:var(--acc);box-shadow:0 3px 12px rgba(0,0,0,.25);animation:suggestions-pulse 3s ease-in-out infinite}
+.suggestions-launcher{position:absolute;right:20px;bottom:18px;z-index:20;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:50%;background:var(--surf2);color:var(--acc);box-shadow:0 3px 12px rgba(0,0,0,.25);transition:border-color .15s ease,background-color .15s ease,transform .1s ease}
 .suggestions-launcher:hover{border-color:var(--focus);background:var(--surf3)}
 .suggestions-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 4px;display:grid;place-items:center;border:2px solid var(--win);border-radius:12px;background:var(--err);color:#1a0807;font-size:10px;font-weight:700}
-@keyframes suggestions-pulse{0%,100%{box-shadow:0 3px 12px rgba(0,0,0,.25)}50%{box-shadow:0 3px 12px rgba(0,0,0,.25),0 0 0 4px var(--ring)}}
 .suggestions-popup{width:min(680px,calc(100vw - 32px));max-height:min(82vh,700px);padding:0;border:1px solid var(--line2);border-radius:var(--dialog-radius);background:var(--surf);color:var(--ink);box-shadow:var(--dialog-shadow);overflow:hidden}
 .suggestions-popup[open]{display:flex;flex-direction:column}
 .suggestions-popup::backdrop{background:rgba(0,0,0,.55)}
@@ -970,3 +969,21 @@ button.xfer-name:hover{text-decoration:underline;text-underline-offset:3px}
 .hist-failed{color:var(--err)}
 .hist-note{display:block;margin-top:3px;color:var(--ink3);font-size:11px;text-align:right}
 @media (prefers-reduced-motion:reduce){.rule-editor,.row-menu-list,.hist-cleanup-body,.row-skeleton td span{animation:none}.data-table tbody tr{transition:none}}
+
+/* ---- Settings polish & consistency ---- */
+.settings-panel .themes-card{padding:0;border:0;background:transparent}
+.settings-panel .themes-card>b{display:block;font-size:13px}
+.settings-panel .themes{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:auto;gap:8px;margin-top:10px}
+.settings-panel .themec{gap:6px;padding:10px;transition:border-color .15s ease,box-shadow .2s ease,transform .1s ease}
+.settings-panel .themec:active{transform:scale(.98)}
+.settings-panel .themec .sw i{height:14px}
+.settings-panel .themec .sub{display:none}
+.set-control select,.set-control input[type=text],.set-control input[type=number]{height:32px}
+.toggle{transition:background-color .18s ease}
+.toggle:after{transition:left .18s cubic-bezier(.2,.8,.2,1),background-color .18s ease}
+.settings-nav button{transition:background-color .15s ease,box-shadow .2s ease}
+.settings-savebar{animation:org-rise .2s cubic-bezier(.2,.8,.2,1)}
+.settings-panel>.banner{animation:org-rise .2s ease-out}
+.suggestions-launcher:hover{transform:translateY(-1px)}
+.suggestions-launcher:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){.settings-savebar,.settings-panel>.banner,.settings-panel .themec,.toggle,.toggle:after{animation:none;transition:none}}

@@ -241,7 +241,7 @@ export function LiveOverview() {
           {activity.length ? <ul className="ov-activity">
             {activity.map((item, index) => {
               const Icon = item.icon;
-              return <li key={item.id} style={{ animationDelay: `${index * 40}ms` }}>
+              return <li key={`${item.id}:${index}`} style={{ animationDelay: `${index * 40}ms` }}>
                 <span className={`ov-activity-icon tone-${item.tone}`}><Icon size={14} strokeWidth={2} aria-hidden="true" /></span>
                 <span className="ov-activity-body"><b>{item.title}</b><span>{item.detail}</span></span>
                 <time dateTime={item.at}>{ago(item.at)}</time>
