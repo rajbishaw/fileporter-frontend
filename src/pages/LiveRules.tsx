@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
@@ -171,8 +171,9 @@ export function LiveRules() {
     setApplying(item.planId);
     void flow.applyPlan(item.planId);
   };
+  const dragFrom = useRef<number | null>(null);
   const move = async (index: number, delta: number) => {
-    if (!rules) return;
+    if (!rules || delta === 0) return;
     const next = [...rules];
     const [moved] = next.splice(index, 1);
     next.splice(index + delta, 0, moved);
@@ -252,7 +253,11 @@ export function LiveRules() {
           <div className="card table-card p-0"><table>
             <thead><tr><th className="w-[60px]">On</th><th className="w-[70px]">Order</th><th>Rule</th><th>When</th><th>Then</th><th>Runs</th><th className="w-[250px]"></th></tr></thead>
             <tbody>{rules.map((r, index) => (
-              <tr key={r.id}>
+              <tr key={r.id} draggable={!busy}
+                onDragStart={() => { dragFrom.current = index; }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const from = dragFrom.current; dragFrom.current = null; if (from !== null) void move(from, index - from); }}
+                title="Drag to reorder">
                 <td><button className={`toggle ${r.enabled ? "on" : ""}`} aria-pressed={r.enabled} aria-label={`Enable ${r.name}`} onClick={() => { void toggle(r); }}></button></td>
                 <td><div className="row">
                   <button className="btn sm" aria-label={`Move ${r.name} up`} disabled={busy || index === 0} onClick={() => { void move(index, -1); }}>↑</button>

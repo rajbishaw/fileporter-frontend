@@ -10,6 +10,8 @@ import { api } from "../backend/api";
 import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
 import { SettingsActions } from "../components/SettingsActions";
+import { useUpdateCheck } from "../components/UpdateBanner";
+import { errorDetail } from "../lib/duplicates";
 import { Kbd } from "../components/ui";
 import { saveTheme } from "../data/themes";
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
@@ -36,6 +38,8 @@ export function LiveSettings() {
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const patch = settings && draft ? changedBackendSettings(settings, draft) : {};
+  const updates = useUpdateCheck();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const dirty = Object.keys(patch).length > 0 || theme !== savedTheme;
 
   const load = async () => {
@@ -82,7 +86,7 @@ export function LiveSettings() {
         setSavedTheme(theme);
         update((s) => { s.theme = theme; });
       }
-      setMessage({ type: "success", text: "Settings saved." });
+      setMessage({ type: "success", text: patch.categoryExtensions ? "Settings saved. Rescan your folders to apply the new categories." : "Settings saved." });
       return true;
     } catch (e) {
       console.error("Could not save settings.", e);
@@ -91,7 +95,8 @@ export function LiveSettings() {
         type: "error",
         text: backendSaved
           ? "Backend settings were saved, but the theme could not be saved. Try again."
-          : error.code === "E_INTERNAL" ? "Could not save settings. Your changes are still pending." : error.message,
+          : error.code === "E_INTERNAL" ? "Could not save settings. Your changes are still pending."
+            : errorDetail(error, "extension") ? `“${errorDetail(error, "extension")}” can’t be used as a category extension: ${error.message}` : error.message,
       });
       return false;
     } finally {
@@ -266,7 +271,13 @@ export function LiveSettings() {
         <button className="btn sm mt-2" disabled={busy} onClick={() => { void grant(); }}>Grant folder…</button>
       </div>
       <div className="card">
-        <b>Backend and platform</b>
+        <b>About FilePorter</b>
+        {state.backend && <p className="small">Version {state.backend.ping.appVersion}</p>}
+        {updates.supported && <div className="row mt-2">
+          <button className="btn sm" disabled={checkingUpdate} onClick={() => { setCheckingUpdate(true); void updates.check().then((next) => setMessage({ type: "success", text: next ? `FilePorter ${next.version} is available. Use “Restart to update” at the top of the window.` : "FilePorter is up to date." })).finally(() => setCheckingUpdate(false)); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>
+          {updates.error && <span className="small text-err">{updates.error}</span>}
+        </div>}
+        <b className="block mt-3">Backend and platform</b>
         {state.backend ? (
           <>
             <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>

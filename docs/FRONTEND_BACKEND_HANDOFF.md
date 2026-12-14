@@ -2,7 +2,7 @@
 
 ## Contract 0.7.0 update — 14 Dec 2026
 
-The frontend now targets contract **0.7.0** from backend `develop` and uses every command in
+The frontend now targets contract **0.7.0** from backend `production` (v0.2.2) and uses every command in
 `docs/frontend/handoff-*.md`: transfer resume/items/thumbnails, `device_self`, project-aware duplicates
 (keep policies, keep/unkeep, all-folders scope, regenerable and identical folders, exclusions),
 `overview_summary`, scan filters and `folder://changed`, organise layout/excludes/projects, category overrides,

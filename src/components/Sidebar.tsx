@@ -1,3 +1,4 @@
+import { isProductionApp } from "../backend/build";
 import { Fragment, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import logo from "../assets/logo.png";
@@ -88,7 +89,7 @@ export function Sidebar() {
           <img className="logo" src={logo} alt="" />
           <span className="bt">FilePorter <span className="brand-version">0.0.1</span></span>
         </div>
-        {NAV.map(({ icon: GroupIcon, ...s }) => (
+        {NAV.filter((group) => !(group.future && isProductionApp())).map(({ icon: GroupIcon, ...s }) => (
           <Fragment key={s.g}>
             <div className="grp">
               <span className="gh">

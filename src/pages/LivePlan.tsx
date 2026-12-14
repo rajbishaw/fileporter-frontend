@@ -186,6 +186,7 @@ export function PlanCard({ flow }: { flow: PlanFlow }) {
       {expired && <div className="banner warn">This preview has expired. <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button></div>}
       {!plan.actionCount && <p>No files match. Nothing would change.</p>}
       {archive?.to && <p className="small">The files are zipped into <span className="path">{show(archive.to)}</span>, the zip is checked against the originals, then the originals go to {trashLabel}. Undo puts them back.</p>}
+      {!!plan.skippedOnlineOnly && <p className="small muted">{plan.skippedOnlineOnly} online-only {plan.skippedOnlineOnly === 1 ? "file was" : "files were"} left out so they aren’t downloaded.</p>}
       {!!plan.skippedProjects && <p className="small muted">{plan.skippedProjects} code {plan.skippedProjects === 1 ? "project was" : "projects were"} left out.</p>}
       {reviewFirst(plan.kind) && <><p className="small">Review the files below, then confirm to make the changes.</p>{controls}</>}
       <div className="max-h-[400px] overflow-auto">

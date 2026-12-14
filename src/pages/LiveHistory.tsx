@@ -9,7 +9,6 @@ import type { OperationSummary } from "@bindings/OperationSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { track } from "../backend/events";
-import { collectPages } from "../backend/paging";
 import { FileListView } from "../components/FileListView";
 import { createThumbnailLoader, inferFileKind } from "../lib/categoryFiles";
 import { useApp } from "../state/AppContext";
@@ -93,9 +92,8 @@ export function LiveHistory() {
   const openDetail = async (id: string) => {
     setError(null);
     try {
-      const first = await api.operationDetail({ id, limit: 500 });
-      const items = await collectPages(first, (cursor) => api.operationDetail({ id, cursor, limit: 500 }));
-      setDetail({ ...first, items });
+      const first = await api.operationDetail({ id, limit: 100 });
+      setDetail(first);
       setPicked(new Set());
     } catch (e) {
       setError(toAppError(e));
@@ -129,6 +127,21 @@ export function LiveHistory() {
       setRefresh((value) => value + 1);
     } finally {
       setStarting(false);
+    }
+  };
+
+  const loadingMore = useRef(false);
+  const loadMoreDetail = async () => {
+    if (!detail?.nextCursor || loadingMore.current) return;
+    loadingMore.current = true;
+    const id = detail.summary.operationId;
+    try {
+      const page = await api.operationDetail({ id, cursor: detail.nextCursor, limit: 100 });
+      setDetail((previous) => previous?.summary.operationId === id ? { ...previous, items: [...previous.items, ...page.items], nextCursor: page.nextCursor } : previous);
+    } catch (e) {
+      setError(toAppError(e));
+    } finally {
+      loadingMore.current = false;
     }
   };
 
@@ -219,6 +232,7 @@ export function LiveHistory() {
             description: <>{item.action} · {item.outcome === "undone" ? "put back" : item.outcome}{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</>,
           };
         })} /> : <p className="small muted">No file details.</p>}
+        {detail.nextCursor && <button className="btn sm mt-2" onClick={() => { void loadMoreDetail(); }}>Show more ({detail.items.length.toLocaleString()} of {detail.summary.itemCount.toLocaleString()})</button>}
         {!detail.summary.undoable && detail.summary.undoUnavailableReason && <p className="small muted">{detail.summary.undoUnavailableReason}</p>}
       </div>}
     </>

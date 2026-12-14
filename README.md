@@ -14,7 +14,7 @@ Sharing and the other live workflows still need end-to-end desktop verification.
 
 Clone the frontend and backend as sibling directories. The frontend imports generated types from the
 backend's `bindings/` directory, so the backend checkout is required even for the frontend build.
-This UI needs backend contract 0.7.0 (`develop` branch or later):
+This UI needs backend contract 0.7.0 (`production` branch, v0.2.2, or later):
 
 ```bash
 git clone https://github.com/rajbishaw/fileporter-frontend.git fileporter-frontend

@@ -71,6 +71,8 @@ import type { TransferItem } from "@bindings/TransferItem";
 import type { TransferItemRef } from "@bindings/TransferItemRef";
 import type { TransferItemsRequest } from "@bindings/TransferItemsRequest";
 import type { UndoRequest } from "@bindings/UndoRequest";
+import type { DuplicatesCheckStatus } from "@bindings/DuplicatesCheckStatus";
+import type { UpdateInfo } from "@bindings/UpdateInfo";
 import { call } from "./call";
 
 export const api = {
@@ -140,4 +142,7 @@ export const api = {
   transferResume: (req: TransferRef) => call<null>("transfer_resume", req),
   transferItems: (req: TransferItemsRequest) => call<Page<TransferItem>>("transfer_items", req),
   transferItemThumbnail: (req: TransferItemRef) => call<string | null>("transfer_item_thumbnail", req),
+  appUpdateCheck: () => call<UpdateInfo | null>("app_update_check"),
+  appUpdateInstall: () => call<null>("app_update_install"),
+  duplicatesCheckStatus: (req: DuplicatesFindRequest) => call<DuplicatesCheckStatus | null>("duplicates_check_status", req),
 };

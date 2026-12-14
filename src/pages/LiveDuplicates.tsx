@@ -71,11 +71,10 @@ function ExactCopies({ scan, scope, onScope, active }: { scan: ScanSummary; scop
     ...(keepPolicy === "inFolder" && appliedKeepFolder ? { keepFolderPath: appliedKeepFolder } : {}),
   }), [scan.scanId, contexts, allSizes, includeKept, scope, keepPolicy, appliedKeepFolder]);
 
-  const find = useCallback(async () => {
-    setError(null);
-    setFindDetail(null);
-    try {
-      const { operationId } = await api.duplicatesFind({ scanId: scan.scanId, ...(scope === "allFolders" ? { scope } : {}) });
+  const followed = useRef<string | null>(null);
+  const follow = useCallback((operationId: string) => {
+      if (followed.current === operationId) return;
+      followed.current = operationId;
       setFinding(operationId);
       let stop = () => {};
       stop = track(operationId, (event) => {
@@ -88,10 +87,35 @@ function ExactCopies({ scan, scope, onScope, active }: { scan: ScanSummary; scop
           queueMicrotask(() => stop());
         }
       });
+  }, []);
+
+  const find = useCallback(async () => {
+    setError(null);
+    setFindDetail(null);
+    try {
+      const request = { scanId: scan.scanId, ...(scope === "allFolders" ? { scope } : {}) };
+      const running = hasCommand(state.backend?.ping, "duplicates_check_status") ? await api.duplicatesCheckStatus(request) : null;
+      if (running) {
+        if (running.progress) setFindProgress(running.progress);
+        follow(running.operationId);
+        return;
+      }
+      follow((await api.duplicatesFind(request)).operationId);
     } catch (e) {
       setError(toAppError(e));
     }
-  }, [scan.scanId, scope, setError]);
+  }, [scan.scanId, scope, setError, follow, state.backend?.ping]);
+
+  useEffect(() => {
+    if (!hasCommand(state.backend?.ping, "duplicates_check_status")) return;
+    let active = true;
+    api.duplicatesCheckStatus({ scanId: scan.scanId, ...(scope === "allFolders" ? { scope } : {}) }).then((running) => {
+      if (!active || !running) return;
+      if (running.progress) setFindProgress(running.progress);
+      follow(running.operationId);
+    }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
+    return () => { active = false; };
+  }, [scan.scanId, scope, follow, setError, state.backend?.ping]);
 
   useEffect(() => {
     api.settingsGet().then((settings) => setDefaultAction(settings.defaultDuplicateAction))
@@ -214,7 +238,7 @@ function ExactCopies({ scan, scope, onScope, active }: { scan: ScanSummary; scop
                   <span className="chip info">{CONTEXT_LABELS[group.context]}</span>{" "}
                   {group.kept && <span className="chip mute">Kept</span>}
                   <div className="small muted">{group.reason}</div>
-                  <div className="small muted">{group.fileCount.toLocaleString()} copies{group.fileCount > group.files.length && ` (showing ${group.files.length}; the rest are always kept)`} · {fmt(group.sizeBytes)} each</div>
+                  <div className="small muted">{group.fileCount.toLocaleString()} copies{group.fileCount > group.files.length && ` · +${(group.fileCount - group.files.length).toLocaleString()} more copies, kept`} · {fmt(group.sizeBytes)} each</div>
                 </div>
                 {kept === 0 ? <span className="chip err">At least one copy must be kept</span> : <span className="chip ok">Keeping {kept}</span>}
                 {group.kept

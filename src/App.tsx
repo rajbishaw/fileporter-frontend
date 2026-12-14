@@ -1,3 +1,5 @@
+import { UpdateBanner } from "./components/UpdateBanner";
+import { isProductionApp } from "./backend/build";
 import { useEffect, useRef } from "react";
 import { bootstrapBackend } from "./backend/bootstrap";
 import { isDesktop } from "./backend/call";
@@ -171,21 +173,24 @@ function Shell() {
     return () => document.removeEventListener("keydown", onKey);
   }, [modal, closeModal, requestShortcut]);
 
+  const production = isProductionApp();
+  const mode = production ? "normal" : state.mode;
   return (
-    <div className={`app-shell ${state.mode}-mode`}>
-      <TopBar />
+    <div className={`app-shell ${mode}-mode`}>
+      {!production && <TopBar />}
       <div className="stage">
         <div className="window">
           <div
             className="chrome-slot"
-            aria-hidden={state.mode !== "development"}
-            inert={state.mode !== "development"}
+            aria-hidden={mode !== "development"}
+            inert={mode !== "development"}
           >
-            {state.mode === "development" && <WindowChrome />}
+            {mode === "development" && <WindowChrome />}
           </div>
           <div className="body">
             <Sidebar />
             <main>
+              {isDesktop() && <UpdateBanner />}
               <PageHeader />
               <div className={`content${state.page === "categories" ? " categories-content" : ""}`} id="content" tabIndex={-1} ref={contentRef}>
                 <PageContent />
