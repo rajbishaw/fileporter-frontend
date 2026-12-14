@@ -987,3 +987,16 @@ button.xfer-name:hover{text-decoration:underline;text-underline-offset:3px}
 .suggestions-launcher:hover{transform:translateY(-1px)}
 .suggestions-launcher:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){.settings-savebar,.settings-panel>.banner,.settings-panel .themec,.toggle,.toggle:after{animation:none;transition:none}}
+
+/* ---- Storage reveal (macOS-style sweep) ---- */
+.ov-bar-track{border-radius:6px;background:var(--sunken)}
+.ov-storage .ov-bar{background:transparent}
+.storage-idle .ov-bar{clip-path:inset(0 100% 0 0)}
+.storage-reveal .ov-bar{animation-name:ov-sweep;animation-timing-function:cubic-bezier(.33,1,.68,1);animation-fill-mode:both}
+@keyframes ov-sweep{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.storage-idle .ov-legend li{opacity:0}
+.storage-reveal .ov-legend li{animation:ov-legend-in .35s ease-out both}
+@keyframes ov-legend-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+.ov-storage .ov-bar i{transition:width .6s cubic-bezier(.33,1,.68,1)}
+.storage-reveal .ov-disk-bar i{transition:width 1.3s cubic-bezier(.33,1,.68,1) .65s}
+@media (prefers-reduced-motion:reduce){.storage-idle .ov-bar{clip-path:none}.storage-reveal .ov-bar,.storage-reveal .ov-legend li{animation:none}.storage-idle .ov-legend li{opacity:1}.ov-storage .ov-bar i,.storage-reveal .ov-disk-bar i{transition:none}}

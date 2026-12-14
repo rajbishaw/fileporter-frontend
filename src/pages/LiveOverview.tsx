@@ -35,17 +35,17 @@ const ACTIVITY_ICONS: Record<OperationKind, LucideIcon> = {
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Counts up to `value` over a short duration; jumps straight there with reduced motion. */
-function useCountUp(value: number | undefined, duration = 650) {
-  const [shown, setShown] = useState(0);
-  const from = useRef(0);
+function useCountUp(value: number | undefined, duration = 650, delay = 0, instant = false) {
+  const [shown, setShown] = useState(instant && value !== undefined ? value : 0);
+  const from = useRef(instant && value !== undefined ? value : 0);
   useEffect(() => {
     if (value === undefined) return;
-    if (reducedMotion()) { setShown(value); from.current = value; return; }
-    const start = performance.now();
+    if (reducedMotion() || (instant && from.current === value)) { setShown(value); from.current = value; return; }
+    const start = performance.now() + delay;
     const origin = from.current;
     let frame = 0;
     const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
       const eased = 1 - Math.pow(1 - t, 3);
       setShown(origin + (value - origin) * eased);
       if (t < 1) frame = requestAnimationFrame(step);
@@ -53,12 +53,12 @@ function useCountUp(value: number | undefined, duration = 650) {
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [value, duration]);
+  }, [value, duration, delay, instant]);
   return shown;
 }
 
-function Count({ value, format = (n) => Math.round(n).toLocaleString() }: { value?: number; format?: (n: number) => string }) {
-  const shown = useCountUp(value);
+function Count({ value, format = (n) => Math.round(n).toLocaleString(), duration, delay, instant }: { value?: number; format?: (n: number) => string; duration?: number; delay?: number; instant?: boolean }) {
+  const shown = useCountUp(value, duration, delay, instant);
   return <>{value === undefined ? "—" : format(shown)}</>;
 }
 
@@ -90,6 +90,84 @@ function Insight({ icon: Icon, tone, value, title, detail, action, onAction, loa
     </span>
     <span className="ov-insight-action">{action} →</span>
   </button>;
+}
+
+// Scans whose storage reveal has played, so returning to Overview doesn't replay it.
+const revealedScans = new Set<string>();
+const REVEAL_DELAY = 250;
+const REVEAL_DURATION = 1700;
+/** Inverse of the reveal's ease-out (1 - (1 - t)^3): when the sweep reaches a given fraction of the bar. */
+const sweepTime = (fraction: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, fraction)));
+
+function StorageOverview({ overview, onCategories }: { overview: OverviewSummary; onCategories: () => void }) {
+  const scan = overview.latestScan!;
+  const panel = useRef<HTMLElement>(null);
+  const [phase, setPhase] = useState<"idle" | "reveal" | "done">(() => revealedScans.has(scan.scanId) || reducedMotion() ? "done" : "idle");
+  useEffect(() => {
+    if (revealedScans.has(scan.scanId) || reducedMotion()) { setPhase("done"); return; }
+    setPhase("idle");
+    let timer = 0;
+    const start = () => {
+      revealedScans.add(scan.scanId);
+      setPhase("reveal");
+      timer = window.setTimeout(() => setPhase("done"), REVEAL_DELAY + REVEAL_DURATION + 100);
+    };
+    const element = panel.current;
+    if (!element || !("IntersectionObserver" in window)) { start(); return () => window.clearTimeout(timer); }
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); start(); } }, { threshold: 0.3 });
+    observer.observe(element);
+    return () => { observer.disconnect(); window.clearTimeout(timer); };
+  }, [scan.scanId]);
+
+  const categories = [...overview.categories].filter((c) => c.totalBytes > 0).sort((a, b) => b.totalBytes - a.totalBytes);
+  const categoryBytes = categories.reduce((sum, c) => sum + c.totalBytes, 0);
+  // Widths are shares of whichever is larger, so the segments never add up to more than 100%.
+  const base = Math.max(scan.totalBytes, categoryBytes, 1);
+  let cumulative = 0;
+  const segments = categories.map((c) => {
+    const start = cumulative / base;
+    cumulative += c.totalBytes;
+    return { ...c, width: (c.totalBytes / base) * 100, delay: REVEAL_DELAY + sweepTime(start) * REVEAL_DURATION };
+  });
+  const disk = overview.folders.find((folder) => folder.folderId === scan.folderId && folder.available && folder.totalBytes);
+  const diskUsed = disk?.totalBytes !== undefined && disk.freeBytes !== undefined ? disk.totalBytes - disk.freeBytes : undefined;
+  const instant = phase === "done";
+  const counting = phase === "reveal";
+  const countProps = { instant, delay: counting ? REVEAL_DELAY : 0, duration: counting ? REVEAL_DURATION : 650 };
+  const value = (n: number) => (phase === "idle" ? 0 : n);
+
+  return <section ref={panel} className={`ov-panel ov-storage storage-${phase}`} aria-labelledby="ov-storage-title">
+    <div className="ov-storage-head">
+      <div>
+        <h2 id="ov-storage-title" className="ov-eyebrow">Storage · {scan.folderName}</h2>
+        <div className="ov-storage-total"><Count value={value(scan.totalBytes)} format={fmt} {...countProps} /><span>in this folder</span></div>
+      </div>
+      <dl className="ov-figures">
+        <div><dt>Files</dt><dd><Count value={value(scan.filesScanned)} {...countProps} /></dd></div>
+        <div><dt>Folders</dt><dd><Count value={value(scan.foldersScanned)} {...countProps} /></dd></div>
+        {disk && <div><dt>Free on disk</dt><dd>{fmt(disk.freeBytes ?? 0)}</dd></div>}
+      </dl>
+    </div>
+    <div className="ov-bar-track">
+      <div className="ov-bar" role="img" aria-label={`Space by file type: ${categories.map((c) => `${CATEGORY_LABELS[c.kind]} ${fmt(c.totalBytes)}`).join(", ")}`}
+        style={{ animationDuration: `${REVEAL_DURATION}ms`, animationDelay: `${REVEAL_DELAY}ms` }}>
+        {segments.map((c) => <i key={c.kind} title={`${CATEGORY_LABELS[c.kind]} · ${fmt(c.totalBytes)}`} style={{ width: `${c.width}%`, background: KIND_COLORS[c.kind] }} />)}
+      </div>
+    </div>
+    <ul className="ov-legend">
+      {segments.map((c) => <li key={c.kind} style={counting ? { animationDelay: `${Math.round(c.delay)}ms` } : undefined}>
+        <button type="button" onClick={onCategories}>
+          <span className="ov-swatch" style={{ background: KIND_COLORS[c.kind] }} />
+          {CATEGORY_LABELS[c.kind]} <b>{fmt(c.totalBytes)}</b> <span className="muted">{c.fileCount.toLocaleString()}</span>
+        </button>
+      </li>)}
+    </ul>
+    {disk && diskUsed !== undefined && <div className="ov-disk">
+      <span>Disk</span>
+      <div className="ov-disk-bar"><i style={{ width: phase === "idle" ? "0%" : `${Math.min(100, Math.max(0, (diskUsed / disk.totalBytes!) * 100))}%` }} /></div>
+      <span className="muted">{fmt(diskUsed)} used of {fmt(disk.totalBytes!)}</span>
+    </div>}
+  </section>;
 }
 
 export function LiveOverview() {
@@ -134,19 +212,9 @@ export function LiveOverview() {
 
   const o = summary.data;
   const scan = o?.latestScan;
-  const [barReady, setBarReady] = useState(false);
-  useEffect(() => {
-    setBarReady(false);
-    const frame = requestAnimationFrame(() => setBarReady(true));
-    return () => cancelAnimationFrame(frame);
-  }, [scan?.scanId, scan?.totalBytes]);
 
   if (summary.loading) return <div className="ov"><div className="ov-panel ov-loading"><span className="spin"></span> Loading your overview…</div></div>;
 
-  const categories = [...(o?.categories ?? [])].filter((c) => c.totalBytes > 0).sort((a, b) => b.totalBytes - a.totalBytes);
-  const totalBytes = scan?.totalBytes ?? 0;
-  const disk = o?.folders.find((folder) => folder.folderId === scan?.folderId && folder.available && folder.totalBytes);
-  const diskUsed = disk?.totalBytes !== undefined && disk.freeBytes !== undefined ? disk.totalBytes - disk.freeBytes : undefined;
   const large = suggestions.data?.find((t) => t.kind === "large");
   const dup = o?.duplicates;
   const savings = (dup?.recoverableBytes ?? 0) + (large?.bytes ?? 0);
@@ -183,36 +251,7 @@ export function LiveOverview() {
           <button className="btn pri" onClick={() => go("scan")}>Scan a folder</button>
         </section>
       ) : (
-        <section className="ov-panel ov-storage" aria-labelledby="ov-storage-title">
-          <div className="ov-storage-head">
-            <div>
-              <h2 id="ov-storage-title" className="ov-eyebrow">Storage · {scan.folderName}</h2>
-              <div className="ov-storage-total"><Count value={totalBytes} format={fmt} /><span>in this folder</span></div>
-            </div>
-            <dl className="ov-figures">
-              <div><dt>Files</dt><dd><Count value={scan.filesScanned} /></dd></div>
-              <div><dt>Folders</dt><dd><Count value={scan.foldersScanned} /></dd></div>
-              {disk && <div><dt>Free on disk</dt><dd><Count value={disk.freeBytes} format={fmt} /></dd></div>}
-            </dl>
-          </div>
-          <div className="ov-bar" role="img" aria-label={`Space by file type: ${categories.map((c) => `${CATEGORY_LABELS[c.kind]} ${fmt(c.totalBytes)}`).join(", ")}`}>
-            {categories.map((c) => <i key={c.kind} title={`${CATEGORY_LABELS[c.kind]} · ${fmt(c.totalBytes)}`}
-              style={{ width: barReady && totalBytes ? `${(c.totalBytes / totalBytes) * 100}%` : "0%", background: KIND_COLORS[c.kind] }} />)}
-          </div>
-          <ul className="ov-legend">
-            {categories.map((c) => <li key={c.kind}>
-              <button type="button" onClick={() => go("categories")}>
-                <span className="ov-swatch" style={{ background: KIND_COLORS[c.kind] }} />
-                {CATEGORY_LABELS[c.kind]} <b>{fmt(c.totalBytes)}</b> <span className="muted">{c.fileCount.toLocaleString()}</span>
-              </button>
-            </li>)}
-          </ul>
-          {disk && diskUsed !== undefined && <div className="ov-disk">
-            <span>Disk</span>
-            <div className="ov-disk-bar"><i style={{ width: barReady ? `${Math.min(100, (diskUsed / disk.totalBytes!) * 100)}%` : "0%" }} /></div>
-            <span className="muted">{fmt(diskUsed)} used of {fmt(disk.totalBytes!)}</span>
-          </div>}
-        </section>
+        <StorageOverview overview={o!} onCategories={() => go("categories")} />
       )}
 
       {scan && <section aria-labelledby="ov-insights-title">
