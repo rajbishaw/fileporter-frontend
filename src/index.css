@@ -552,3 +552,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .set-facts dt:nth-last-of-type(1),.set-facts dd:last-of-type{border-bottom:0}
 .set-note{margin:6px 0 0}
 .set-ok{color:var(--ok);font-weight:600;animation:suggestions-fade .18s ease-out}
+.set-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.set-stats>div{display:flex;flex-direction:column;gap:2px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--sunken)}
+.set-stats b{font-size:20px;color:var(--ink)}
+.set-stats span{font-size:12px;color:var(--ink2)}

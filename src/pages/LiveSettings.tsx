@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { DuplicateAction } from "@bindings/DuplicateAction";
@@ -10,11 +10,14 @@ import { api } from "../backend/api";
 import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
 import { useUpdateCheck } from "../components/UpdateBanner";
+import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
+import { hasCommand } from "../backend/features";
+import type { OverviewSummary } from "@bindings/OverviewSummary";
 import { errorDetail } from "../lib/duplicates";
 import { Kbd } from "../components/ui";
 import { saveTheme } from "../data/themes";
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
-import { modKey } from "../lib/format";
+import { fmt, modKey } from "../lib/format";
 import { changedBackendSettings } from "../lib/settingsPrefs";
 import { kbpsToMegabytesPerSecond, megabytesPerSecondToKbps } from "../lib/transfers";
 import { useApp } from "../state/AppContext";
@@ -24,12 +27,13 @@ const lines = (values?: string[]) => (values ?? []).join("\n");
 // Keep a trailing empty line while typing so Enter starts a new entry; changedBackendSettings drops blanks before saving.
 const parseLines = (text: string) => text.split("\n").map((line, index, all) => index === all.length - 1 ? line : line.trim()).filter((line, index, all) => line !== "" || index === all.length - 1);
 
-type Section = "general" | "files" | "duplicates" | "sharing" | "folders" | "about";
+type Section = "general" | "appearance" | "files" | "duplicates" | "sharing" | "folders" | "about";
 const SECTIONS: { id: Section; label: string; hint: string }[] = [
-  { id: "general", label: "General", hint: "Look and safety" },
+  { id: "general", label: "General", hint: "This computer, space saved" },
+  { id: "appearance", label: "Appearance", hint: "Theme, paths, file view" },
   { id: "files", label: "Files & history", hint: "Watching, history, categories" },
   { id: "duplicates", label: "Duplicates", hint: "Default action, exclusions" },
-  { id: "sharing", label: "Sharing", hint: "Name, visibility, transfers" },
+  { id: "sharing", label: "Sharing", hint: "Visibility, transfers" },
   { id: "folders", label: "Folder access", hint: "Folders FilePorter can use" },
   { id: "about", label: "About & updates", hint: "Version, updates, system" },
 ];
@@ -70,6 +74,15 @@ export function LiveSettings() {
   }, [upToDate]);
   const [installing, setInstalling] = useState(false);
   const [section, setSection] = useState<Section>("general");
+  const [overview, setOverview] = useState<OverviewSummary | null>(null);
+  const [viewSize, setViewSize] = useFileViewSize();
+  useEffect(() => {
+    if (!hasCommand(state.backend?.ping, "overview_summary")) return;
+    let active = true;
+    api.overviewSummary().then((value) => { if (active) setOverview(value); })
+      .catch((e: unknown) => console.error("Could not load the overview summary.", e));
+    return () => { active = false; };
+  }, [state.backend?.ping]);
   const dirty = Object.keys(patch).length > 0 || theme !== savedTheme;
 
   const load = async () => {
@@ -211,16 +224,40 @@ export function LiveSettings() {
   const trashLabel = state.backend?.capabilities.trashLabel ?? "Trash";
   const content: Record<Section, ReactNode> = !draft ? {} as Record<Section, ReactNode> : {
     general: <>
+      <SettingRow title="This computer’s name" hint="What nearby computers see when you share files." htmlFor="device-name">
+        <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
+      </SettingRow>
+      <SettingRow title="When a file name already exists" hint="Used when organising or moving files." htmlFor="conflict-policy">
+        <select id="conflict-policy" value={draft.defaultConflictPolicy} disabled={busy} onChange={(e) => change({ defaultConflictPolicy: e.target.value as ConflictPolicy })}>
+          <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace (asks first)</option>
+        </select>
+      </SettingRow>
+      <h3 className="set-heading">What FilePorter has done for you</h3>
+      {overview ? <div className="set-stats">
+        <div><b>{fmt(overview.lifetime.bytesFreed)}</b><span>space freed</span></div>
+        <div><b>{overview.lifetime.duplicatesRemoved.toLocaleString()}</b><span>duplicates removed</span></div>
+        <div><b>{overview.lifetime.filesOrganised.toLocaleString()}</b><span>files organised</span></div>
+      </div> : <p className="small muted">Totals appear once FilePorter has organised or cleaned up files.</p>}
+      {overview && <>
+        <h3 className="set-heading">At a glance</h3>
+        <dl className="set-facts">
+          <dt>Folders FilePorter can use</dt><dd>{overview.folders.length} <button className="btn sm ghost" onClick={() => setSection("folders")}>Manage</button></dd>
+          <dt>Last scan</dt><dd>{overview.latestScan ? `${overview.latestScan.folderName} · ${overview.latestScan.filesScanned.toLocaleString()} files · ${new Date(overview.latestScan.finishedAt).toLocaleString()}` : "No scan yet"}</dd>
+          <dt>Paired computers</dt><dd>{overview.devices.paired} ({overview.devices.online} online now)</dd>
+          {overview.folders.filter((folder) => folder.available && folder.freeBytes !== undefined && folder.totalBytes).slice(0, 3).map((folder) =>
+            <Fragment key={folder.folderId}><dt>Free space · {folder.displayName}</dt><dd>{fmt(folder.freeBytes!)} of {fmt(folder.totalBytes!)}</dd></Fragment>)}
+        </dl>
+      </>}
+    </>,
+    appearance: <>
       <ThemePicker value={theme} disabled={busy || !settings} onChange={(next) => { setTheme(next); setMessage(null); }} />
       <SettingRow title="Show file locations as" hint="How paths appear across the app." htmlFor="path-mode">
         <select id="path-mode" value={draft.pathDisplayMode} disabled={busy} onChange={(e) => change({ pathDisplayMode: e.target.value as PathDisplayMode })}>
           <option value="friendly">Friendly labels</option><option value="short">Shortened path</option><option value="full">Full path</option>
         </select>
       </SettingRow>
-      <SettingRow title="When a file name already exists" hint="Used when organising or moving files." htmlFor="conflict-policy">
-        <select id="conflict-policy" value={draft.defaultConflictPolicy} disabled={busy} onChange={(e) => change({ defaultConflictPolicy: e.target.value as ConflictPolicy })}>
-          <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace (asks first)</option>
-        </select>
+      <SettingRow title="File view size" hint="Used for file lists and previews. Applies straight away.">
+        <FileViewSelector size={viewSize} onChange={setViewSize} />
       </SettingRow>
     </>,
     files: <>
@@ -268,9 +305,6 @@ export function LiveSettings() {
       </SettingRow>
     </>,
     sharing: <>
-      <SettingRow title="This computer’s name" hint="What nearby computers see." htmlFor="device-name">
-        <input id="device-name" type="text" value={draft.deviceName} maxLength={63} disabled={busy} onChange={(e) => change({ deviceName: e.target.value })} />
-      </SettingRow>
       <SettingRow title="Visible to nearby computers" hint="When off, new pairing requests are refused. Paired computers can still send.">
         <Toggle label="Visible to nearby computers" checked={draft.discoverable} disabled={busy} onChange={(on) => change({ discoverable: on })} />
       </SettingRow>
