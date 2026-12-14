@@ -17,6 +17,7 @@ import { FileListView } from "../components/FileListView";
 import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
 import { createThumbnailLoader } from "../lib/categoryFiles";
 import { cx } from "../lib/cx";
+import { ChevronDown, EyeOff, Info, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { ALL_CONTEXTS, CONFIDENCE, CONTEXT_LABELS, errorDetail, hiddenNotices, initialSelection, removesEveryCopy } from "../lib/duplicates";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
@@ -63,6 +64,8 @@ function ExactCopies({ scan, scope, onScope, active }: { scan: ScanSummary; scop
   const [findProgress, setFindProgress] = useState<OpProgress | null>(null);
   const [findDetail, setFindDetail] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [details, setDetails] = useState<Set<string>>(new Set());
   const autoChecked = useRef(new Set<string>());
   const flow = usePlanFlow(() => setRevision((value) => value + 1));
   const { setError } = flow;
@@ -189,78 +192,128 @@ function ExactCopies({ scan, scope, onScope, active }: { scan: ScanSummary; scop
     flow.setPlan(null);
   };
   const notices = meta ? hiddenNotices(meta, { contexts, allSizes, includeKept }) : [];
+  const showContext = (context: CopyContext, on: boolean) =>
+    setContexts((previous) => ALL_CONTEXTS.filter((item) => item === "user" || (item === context ? on : previous.includes(item))));
   const reveal = (key: "contexts" | "small" | "kept") => {
     if (key === "contexts") setContexts(ALL_CONTEXTS);
     else if (key === "small") setAllSizes(true);
     else setIncludeKept(true);
   };
 
+  const hiddenRows = meta ? [
+    ...ALL_CONTEXTS.filter((context) => context !== "user" && !contexts.includes(context)).flatMap((context) => {
+      const count = meta.contextCounts.find((entry) => entry.context === context)?.groupCount ?? 0;
+      return count ? [{ key: context, tone: context, text: `${count.toLocaleString()} ${CONTEXT_LABELS[context].toLowerCase().replace(" files", "")} ${count === 1 ? "group" : "groups"} hidden`, action: "Show", reveal: () => showContext(context, true) }] : [];
+    }),
+    ...notices.filter((notice) => notice.key !== "contexts").map((notice) => ({ key: notice.key, tone: notice.key, text: notice.text, action: notice.action, reveal: () => reveal(notice.key) })),
+  ] : [];
+  const advancedCount = contexts.filter((context) => context !== "user").length + (allSizes ? 1 : 0) + (includeKept ? 1 : 0);
+  const trashButton = <button key="trash" className={cx("btn", defaultAction === "trash" && "pri")} disabled={busy || !chosen.length || wholeGroup} onClick={() => { void preview("trash"); }}>Review {chosen.length} for {trashLabel}…</button>;
+  const moveButton = <button key="move" className={cx("btn", defaultAction === "moveToReview" && "pri")} disabled={busy || !chosen.length || wholeGroup} onClick={() => { void preview("moveToReview"); }}>Review move to folder…</button>;
+  const toggleSet = (setter: typeof setCollapsed, id: string) => setter((previous) => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   if (!active) return null;
   return (
     <>
       <PlanStatus flow={flow} runningLabel="Removing duplicates" />
       <KeepOneCopyError flow={flow} field="groupId" text="Keep at least one copy in each group. FilePorter won’t remove the last copy of a file." />
-      {finding && <div className="card mb-3"><span className="spin"></span> Comparing file contents{scope === "allFolders" ? " in all your folders" : ` in ${scan.folderName}`}… {findProgress && `${findProgress.completed}${findProgress.total !== undefined ? ` of ${findProgress.total}` : ""} files`} <button className="btn sm" onClick={() => { api.operationCancel({ operationId: finding }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>}
-      {findDetail && !finding && <div className="banner ok" role="status">{findDetail}</div>}
-      <div className="card row mb-3">
-        <label className="row small"><input type="checkbox" checked={scope === "allFolders"} disabled={busy} onChange={(e) => onScope(e.target.checked ? "allFolders" : "scan")} /> All folders</label>
-        <label className="small" htmlFor="keep-policy">Copy to keep</label>
-        <select id="keep-policy" value={keepPolicy} disabled={busy} onChange={(e) => { setKeepPolicy(e.target.value as KeepPolicy); if (e.target.value !== "inFolder") setAppliedKeepFolder(""); }}>
-          {KEEP_POLICIES.map((policy) => <option key={policy.value} value={policy.value}>{policy.label}</option>)}
-        </select>
-        {keepPolicy === "inFolder" && <form className="row" onSubmit={(e) => { e.preventDefault(); setAppliedKeepFolder(keepFolder.trim()); }}>
+      <div className="dup-toolbar" role="toolbar" aria-label="Duplicate options">
+        <label className="dup-toggle"><input type="checkbox" checked={scope === "allFolders"} disabled={busy} onChange={(e) => onScope(e.target.checked ? "allFolders" : "scan")} /> All folders</label>
+        <label className="dup-field" htmlFor="keep-policy">Copy to keep
+          <select id="keep-policy" value={keepPolicy} disabled={busy} onChange={(e) => { setKeepPolicy(e.target.value as KeepPolicy); if (e.target.value !== "inFolder") setAppliedKeepFolder(""); }}>
+            {KEEP_POLICIES.map((policy) => <option key={policy.value} value={policy.value}>{policy.label}</option>)}
+          </select>
+        </label>
+        {keepPolicy === "inFolder" && <form className="dup-field" onSubmit={(e) => { e.preventDefault(); setAppliedKeepFolder(keepFolder.trim()); }}>
           <input type="text" aria-label="Folder to keep copies in" placeholder="Photos" value={keepFolder} onChange={(e) => setKeepFolder(e.target.value)} />
           <button className="btn sm" disabled={busy || !keepFolder.trim()}>Apply</button>
         </form>}
+        <details className="dup-advanced">
+          <summary><SlidersHorizontal size={13} aria-hidden="true" /> Advanced{advancedCount > 0 && <span className="org-badge">{advancedCount}</span>}</summary>
+          <div className="dup-advanced-panel">
+            <span className="dup-advanced-title">Also show</span>
+            {(["project", "dependency"] as const).map((context) => <label key={context}><input type="checkbox" checked={contexts.includes(context)} disabled={busy} onChange={(e) => showContext(context, e.target.checked)} /> {CONTEXT_LABELS[context]}</label>)}
+            <label><input type="checkbox" checked={allSizes} disabled={busy} onChange={(e) => setAllSizes(e.target.checked)} /> Small files (all sizes)</label>
+            <label><input type="checkbox" checked={includeKept} disabled={busy} onChange={(e) => setIncludeKept(e.target.checked)} /> Groups you kept</label>
+          </div>
+        </details>
         <span className="flex-1"></span>
-        <button className="btn sm" disabled={busy} onClick={() => { void find(); }}>{groups === null ? "Check for duplicates" : "Check again"}</button>
+        <FileViewSelector size={viewSize} onChange={setViewSize} />
+        <button className="btn sm" disabled={busy} onClick={() => { void find(); }}><RefreshCw size={12} aria-hidden="true" /> {groups === null ? "Check for duplicates" : "Check again"}</button>
       </div>
-      {notices.map((notice) => <div key={notice.key} className="banner info">{notice.text} · <button className="btn sm ghost" onClick={() => reveal(notice.key)}>{notice.action}</button></div>)}
+      {finding && <div className="dup-finding" role="status"><span className="spin"></span> Comparing file contents{scope === "allFolders" ? " in all your folders" : ` in ${scan.folderName}`}… {findProgress && `${findProgress.completed.toLocaleString()}${findProgress.total !== undefined ? ` of ${findProgress.total.toLocaleString()}` : ""} files`} <button className="btn sm" onClick={() => { api.operationCancel({ operationId: finding }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>}
+      {findDetail && !finding && <div className="banner ok dup-done" role="status">{findDetail}</div>}
+      {hiddenRows.length > 0 && <div className="dup-hidden" aria-label="Hidden groups">
+        {hiddenRows.map((row) => <div key={row.key} className={`dup-hidden-row tone-${row.tone}`}>
+          <EyeOff size={12} aria-hidden="true" /><span>{row.text}</span>
+          <button type="button" className="dup-link" disabled={busy} onClick={row.reveal}>{row.action}</button>
+        </div>)}
+      </div>}
       {groups === null && !finding && <div className="empty">Duplicates haven’t been checked{scope === "allFolders" ? " across all folders" : " for this scan"}. <button className="btn pri" onClick={() => { void find(); }}>Check for duplicates</button></div>}
-      {groups !== null && !groups.length && !finding && <div className="empty">🎉 No duplicates to show{notices.length ? " with these filters" : ""}.</div>}
+      {groups !== null && !groups.length && !finding && <div className="empty">🎉 No duplicates to show{hiddenRows.length ? " with these filters" : ""}.</div>}
       {!!groups?.length && meta && <>
-        <div className="card row mb-3">
-          <b>{meta.groupCount.toLocaleString()} {meta.groupCount === 1 ? "group" : "groups"}</b>
-          <span className="muted">· {meta.fileCount.toLocaleString()} files · up to {fmt(meta.recoverableBytes)} to free · {chosen.length} copies selected · frees {fmt(frees)}</span>
-          <span className="flex-1"></span>
-          <button className="btn sm" disabled={busy} onClick={() => pick((group, id) => !group.kept && id !== group.suggestedKeepId)}>Select all extra copies</button>
-          <button className="btn sm" disabled={busy} onClick={() => pick(() => false)}>Clear</button>
-          <button className={`btn ${defaultAction === "moveToReview" ? "pri" : ""}`} disabled={busy || !chosen.length || wholeGroup} onClick={() => { void preview("moveToReview"); }}>Review move to folder…</button>
-          <button className={`btn ${defaultAction === "trash" ? "pri" : ""}`} disabled={busy || !chosen.length || wholeGroup} onClick={() => { void preview("trash"); }}>Review {chosen.length} for {trashLabel}…</button>
+        <div className="dup-summary" role="region" aria-label="Selection summary">
+          <div className="dup-summary-figures">
+            <span className="dup-recover"><b>{fmt(meta.recoverableBytes)}</b><small>can be freed</small></span>
+            <span className="dup-stat"><b>{meta.groupCount.toLocaleString()}</b> {meta.groupCount === 1 ? "group" : "groups"}</span>
+            <span className="dup-stat"><b>{meta.fileCount.toLocaleString()}</b> files</span>
+            <span className={cx("dup-stat dup-picked", chosen.length > 0 && "on")} aria-live="polite"><b>{chosen.length.toLocaleString()}</b> {chosen.length === 1 ? "copy" : "copies"} selected{chosen.length > 0 && <> · frees <b>{fmt(frees)}</b></>}</span>
+          </div>
+          <div className="dup-summary-actions">
+            <button className="btn sm ghost" disabled={busy} onClick={() => pick((group, id) => !group.kept && id !== group.suggestedKeepId)}>Select all extra copies</button>
+            <button className="btn sm ghost" disabled={busy} onClick={() => pick(() => false)}>Clear</button>
+            <span className="dup-divider" aria-hidden="true" />
+            {defaultAction === "trash" ? [moveButton, trashButton] : [trashButton, moveButton]}
+          </div>
         </div>
         {flow.busy && !flow.plan && !flow.operationId && <div className="banner" role="status">Preparing the review… No files have been moved.</div>}
         {wholeGroup && <div className="banner warn">Keep at least one copy in each group. FilePorter won’t remove the last copy of a file.</div>}
         <PlanCard flow={flow} />
-        <FileViewSelector size={viewSize} onChange={setViewSize} />
         {groups.map((group) => {
-          const kept = group.fileCount - group.files.filter((file) => selected[file.id]).length;
+          const removing = group.files.filter((file) => selected[file.id]);
+          const kept = group.fileCount - removing.length;
           const confidence = CONFIDENCE[group.confidence];
+          const open = !collapsed.has(group.groupId);
+          const showDetails = details.has(group.groupId);
           return (
-            <div className="dupg" key={group.groupId}>
+            <section className={cx("dupg", removing.length > 0 && "has-selection")} key={group.groupId} aria-label={group.files[0]?.name}>
               <div className="hd">
-                <div className="flex-1">
-                  <b>{group.files[0]?.name}</b>{" "}
-                  <span className={`chip ${confidence.chip}`}>{confidence.label}</span>{" "}
-                  <span className="chip info">{CONTEXT_LABELS[group.context]}</span>{" "}
-                  {group.kept && <span className="chip mute">Kept</span>}
-                  <div className="small muted">{group.reason}</div>
-                  <div className="small muted">{group.fileCount.toLocaleString()} copies{group.fileCount > group.files.length && ` · +${(group.fileCount - group.files.length).toLocaleString()} more copies, kept`} · {fmt(group.sizeBytes)} each</div>
+                <button type="button" className="dupg-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${group.files[0]?.name ?? "group"}`} onClick={() => toggleSet(setCollapsed, group.groupId)}><ChevronDown size={14} aria-hidden="true" /></button>
+                <div className="dupg-title">
+                  <b title={group.files[0]?.name}>{group.files[0]?.name}</b>
+                  <span className="dupg-meta">{group.fileCount.toLocaleString()} copies · {fmt(group.sizeBytes)} each · <span className="dupg-free">{fmt(group.recoverableBytes)} reclaimable</span></span>
                 </div>
-                {kept === 0 ? <span className="chip err">At least one copy must be kept</span> : <span className="chip ok">Keeping {kept}</span>}
+                <span className="dupg-tags">
+                  <span className={`chip ${confidence.chip}`}>{confidence.label}</span>
+                  <span className="chip info">{CONTEXT_LABELS[group.context]}</span>
+                  {group.kept && <span className="chip mute">Kept</span>}
+                  {kept === 0 && <span className="chip err">Keep at least one copy</span>}
+                </span>
+                <span className="dupg-keeping">Keeping {kept}</span>
+                <button type="button" className="btn sm ghost" aria-expanded={showDetails} onClick={() => toggleSet(setDetails, group.groupId)}>{showDetails ? "Hide details" : "Details"}</button>
                 {group.kept
                   ? <button className="btn sm" disabled={busy} onClick={() => { void keep(group, false); }}>Stop keeping</button>
-                  : <button className={cx("btn sm", group.confidence === "keep" && "pri")} disabled={busy} onClick={() => { void keep(group, true); }}>Keep all</button>}
+                  : <button className={cx("btn sm", group.confidence === "keep" ? "pri" : "ghost")} disabled={busy} onClick={() => { void keep(group, true); }}>Keep all</button>}
               </div>
-              <FileListView selector={false} revision={scan.scanId} load={loadThumbnail} items={group.files.map((file) => ({
-                file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
-                  path: file.path ? file.path : [scan.folderName, ...file.location].join(" › "), modifiedAt: file.modifiedAt,
-                  placeholder: file.isPlaceholder, symlink: file.isSymlink,
-                  thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
-                selected: !!selected[file.id], selectionDisabled: busy || group.kept,
-                onSelect: (on) => { setSelected((previous) => ({ ...previous, [file.id]: on })); flow.setPlan(null); setError(null); },
-                description: file.id === group.suggestedKeepId ? <span className="chip info">Suggested copy to keep</span> : undefined,
-              }))} />
-            </div>
+              {showDetails && <dl className="dupg-details">
+                <div><dt>Why</dt><dd>{group.reason}</dd></div>
+                {group.fileCount > group.files.length && <div><dt>Not listed</dt><dd>{(group.fileCount - group.files.length).toLocaleString()} more copies, kept</dd></div>}
+                <div><dt>Content hash</dt><dd className="path" title={group.contentHash}>{group.contentHash}</dd></div>
+              </dl>}
+              <div className={cx("dupg-body", open && "open")}><div>
+                <FileListView selector={false} revision={scan.scanId} load={loadThumbnail} items={group.files.map((file) => ({
+                  file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
+                    path: file.path ? file.path : [scan.folderName, ...file.location].join(" › "), modifiedAt: file.modifiedAt,
+                    placeholder: file.isPlaceholder, symlink: file.isSymlink,
+                    thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
+                  collapsePath: true,
+                  selected: !!selected[file.id], selectionDisabled: busy || group.kept,
+                  onSelect: (on) => { setSelected((previous) => ({ ...previous, [file.id]: on })); flow.setPlan(null); setError(null); },
+                  description: selected[file.id] ? <span className="dup-status remove">Remove</span>
+                    : <span className="dup-status keep">{file.id === group.suggestedKeepId ? "Keep · suggested" : "Keep"}</span>,
+                }))} />
+              </div></div>
+            </section>
           );
         })}
         {nextCursor && <button className="btn" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? "Loading…" : "Show more groups"}</button>}
@@ -287,11 +340,14 @@ function RegenerableFoldersSection({ scan }: { scan: ScanSummary }) {
   return <>
     <PlanStatus flow={flow} runningLabel="Moving folders" />
     {!data ? <p>Looking for project folders…</p> : !data.items.length ? <div className="empty">No rebuildable project folders (like node_modules or build output) in {scan.folderName}.</div> : <>
-      <div className="card row mb-3">
-        <b>{data.items.length} {data.items.length === 1 ? "folder" : "folders"}</b>
-        <span className="muted">· {fmt(data.totalBytes)} · {data.fileCount.toLocaleString()} files · {chosen.length} selected</span>
-        <span className="flex-1"></span>
-        <button className="btn pri" disabled={busy || !chosen.length} onClick={() => { void flow.preview(() => api.regenerableFoldersPreview({ scanId: scan.scanId, folderPaths: chosen.map((item) => item.relPath) })); }}>Review {chosen.length} for removal…</button>
+      <div className="dup-summary">
+        <div className="dup-summary-figures">
+          <span className="dup-recover"><b>{fmt(data.totalBytes)}</b><small>can be freed</small></span>
+          <span className="dup-stat"><b>{data.items.length.toLocaleString()}</b> {data.items.length === 1 ? "folder" : "folders"}</span>
+          <span className="dup-stat"><b>{data.fileCount.toLocaleString()}</b> files</span>
+          <span className={cx("dup-stat dup-picked", chosen.length > 0 && "on")} aria-live="polite"><b>{chosen.length}</b> selected</span>
+        </div>
+        <div className="dup-summary-actions"><button className="btn pri" disabled={busy || !chosen.length} onClick={() => { void flow.preview(() => api.regenerableFoldersPreview({ scanId: scan.scanId, folderPaths: chosen.map((item) => item.relPath) })); }}>Review {chosen.length} for removal…</button></div>
       </div>
       {!!hints.length && <div className="banner warn">You’ll need to run {hints.map((hint, index) => <span key={hint}>{index > 0 && ", "}<code>{hint}</code></span>)} in that project before using it again.</div>}
       <PlanCard flow={flow} />
@@ -352,20 +408,22 @@ function IdenticalFoldersSection({ scan }: { scan: ScanSummary }) {
     <KeepOneCopyError flow={flow} field="setId" text="Keep at least one copy of each folder." />
     {!meta ? <p>Looking for identical folders…</p> : !meta.checked ? <div className="empty">Run a duplicate check on the Duplicate files tab first; duplicate folders are found from it.</div>
       : !allSets.length ? <div className="empty">No identical folders in {scan.folderName}.</div> : <>
-        <div className="card row mb-3">
-          <b>{meta.setCount.toLocaleString()} {meta.setCount === 1 ? "set" : "sets"}</b>
-          <span className="muted">· up to {fmt(meta.recoverableBytes)} to free · {chosen.length} folders selected</span>
-          <span className="flex-1"></span>
-          <button className="btn pri" disabled={busy || !chosen.length || wholeSet} onClick={() => { void flow.preview(() => api.folderDuplicatesPreview({ scanId: scan.scanId, folderPaths: chosen.map((folder) => folder.relPath) })); }}>Review {chosen.length} for removal…</button>
+        <div className="dup-summary">
+          <div className="dup-summary-figures">
+            <span className="dup-recover"><b>{fmt(meta.recoverableBytes)}</b><small>can be freed</small></span>
+            <span className="dup-stat"><b>{meta.setCount.toLocaleString()}</b> {meta.setCount === 1 ? "set" : "sets"}</span>
+            <span className={cx("dup-stat dup-picked", chosen.length > 0 && "on")} aria-live="polite"><b>{chosen.length}</b> {chosen.length === 1 ? "folder" : "folders"} selected</span>
+          </div>
+          <div className="dup-summary-actions"><button className="btn pri" disabled={busy || !chosen.length || wholeSet} onClick={() => { void flow.preview(() => api.folderDuplicatesPreview({ scanId: scan.scanId, folderPaths: chosen.map((folder) => folder.relPath) })); }}>Review {chosen.length} for removal…</button></div>
         </div>
         {wholeSet && <div className="banner warn">Keep at least one copy of each folder.</div>}
         <PlanCard flow={flow} />
         {allSets.map((set) => <div className="dupg" key={set.setId}>
-          <div className="hd"><b>{set.folders[0]?.name}</b><span className="small muted">{set.folders.length} copies · {fmt(set.sizeBytes)} and {set.fileCount.toLocaleString()} files each</span></div>
+          <div className="hd"><div className="dupg-title"><b title={set.folders[0]?.name}>{set.folders[0]?.name}</b><span className="dupg-meta">{set.folders.length} copies · {fmt(set.sizeBytes)} and {set.fileCount.toLocaleString()} files each</span></div></div>
           {set.folders.map((folder) => <label key={folder.relPath}>
             <input type="checkbox" checked={selected.has(folder.relPath)} disabled={busy}
               onChange={(e) => { flow.setPlan(null); setSelected((previous) => { const next = new Set(previous); if (e.target.checked) next.add(folder.relPath); else next.delete(folder.relPath); return next; }); }} />
-            <span className="path flex-1">{folder.relPath}</span>
+            <span className="path flex-1" title={folder.relPath}>{folder.relPath}</span>
             <span className="chip info">{CONTEXT_LABELS[folder.context]}</span>
             {folder.relPath === set.suggestedKeepRelPath && <span className="chip ok">Suggested copy to keep</span>}
           </label>)}
@@ -381,6 +439,16 @@ export function LiveDuplicates() {
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>("copies");
   const [scope, setScope] = useState<DuplicateScope>("scan");
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    if (!helpOpen) return;
+    const close = (event: KeyboardEvent | MouseEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as HTMLElement).closest(".dup-help")) setHelpOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    window.addEventListener("mousedown", close);
+    return () => { window.removeEventListener("keydown", close); window.removeEventListener("mousedown", close); };
+  }, [helpOpen]);
   useEffect(() => {
     let active = true;
     api.scansLatest().then((summary) => { if (active) setScan(summary); })
@@ -392,12 +460,17 @@ export function LiveDuplicates() {
   if (!scan) return <div className="empty">Scan a folder before looking for duplicates. <button className="btn" onClick={() => go("scan")}>Scan a folder</button></div>;
   return (
     <>
-      <div className="seg mb-3" role="tablist" aria-label="Duplicate views">
+      <div className="dup-tabs-row">
+      <div className="seg dup-tabs" role="tablist" aria-label="Duplicate views">
         {([["copies", "Duplicate files", "duplicates_list"], ["regenerable", "Rebuildable folders", "regenerable_folders_list"], ["folders", "Duplicate folders", "folder_duplicates_list"]] as const)
           .filter(([, , command]) => command === "duplicates_list" || hasCommand(state.backend?.ping, command)).map(([id, label]) =>
-          <button key={id} role="tab" aria-selected={section === id} className={section === id ? "on" : ""} onClick={() => setSection(id)}>{label}</button>)}
+          <button key={id} role="tab" aria-selected={section === id} className={section === id ? "on" : ""} onClick={() => { setSection(id); setHelpOpen(false); }}>{label}</button>)}
       </div>
-      <p className="small muted mb-3" role="note">{SECTION_HINTS[section]}</p>
+      <span className="dup-help">
+        <button type="button" className="dup-help-btn" aria-expanded={helpOpen} aria-controls="dup-help-text" aria-label="About this view" title="About this view" onClick={() => setHelpOpen(!helpOpen)}><Info size={14} aria-hidden="true" /></button>
+        {helpOpen && <span id="dup-help-text" className="dup-help-pop" role="note">{SECTION_HINTS[section]}</span>}
+      </span>
+      </div>
       <ExactCopies scan={scan} scope={scope} onScope={setScope} active={section === "copies"} />
       {section === "regenerable" && <RegenerableFoldersSection scan={scan} />}
       {section === "folders" && <IdenticalFoldersSection scan={scan} />}
