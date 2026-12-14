@@ -18,7 +18,7 @@ import { FilePreview } from "../components/FileVisuals";
 import { EmptyBox } from "../components/ui";
 import { fmt } from "../lib/format";
 import { CATEGORY_LABELS, createThumbnailLoader, fileDate, fileType, inferFileKind } from "../lib/categoryFiles";
-import { FOCUS_LABELS, LARGE_FILE_BYTES, type OrganizeFocus } from "../lib/navigation";
+import { FOCUS_LABELS, LARGE_FILE_BYTES, type OrganizeFocus, type ScanFilter } from "../lib/navigation";
 import type { DuplicateGroup } from "@bindings/DuplicateGroup";
 import type { PlannedAction } from "@bindings/PlannedAction";
 import { useApp } from "../state/AppContext";
@@ -41,9 +41,14 @@ export function LiveScan() {
   const [query, setQuery] = useState("");
   const focus = state.scanFilter?.focus;
   const kind: FileKind | "" = state.scanFilter?.kind ?? "";
-  const setKind = (value: FileKind | "") => setScanFilter(focus || value ? { ...(focus ? { focus } : {}), ...(value ? { kind: value } : {}) } : null);
-  const [sort, setSort] = useState<FileSortKey>("name");
-  const [descending, setDescending] = useState(false);
+  // Type, sort and Overview context live in one URL-backed filter, so they never disagree.
+  const sort: FileSortKey = state.scanFilter?.sort ?? "name";
+  const descending = !!state.scanFilter?.descending && sort !== "largest";
+  const patchFilter = (patch: ScanFilter) => setScanFilter({ ...state.scanFilter, ...patch });
+  const setKind = (value: FileKind | "") => patchFilter({ kind: value || undefined });
+  const setSort = (value: FileSortKey) => patchFilter({ sort: value });
+  const setDescending = (value: boolean) => patchFilter({ descending: value });
+  const clearContext = () => patchFilter({ focus: undefined, kind: undefined });
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [items, setItems] = useState<FileItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string>();
@@ -115,6 +120,7 @@ export function LiveScan() {
   const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
   useEffect(() => { setCursors([undefined]); setPicked(new Map()); }, [focus, kind]);
+  useEffect(() => { setCursors([undefined]); }, [sort, descending]);
   const grouped = focus === "duplicates" || focus === "organise";
   const focusList = useFocusFiles(grouped ? focus : undefined, scan.status === "scanning" ? undefined : scanId, listRevision);
   useEffect(() => {
@@ -173,20 +179,32 @@ export function LiveScan() {
       return !Number.isNaN(modified) && (from === undefined || modified >= from) && (to === undefined || modified <= to);
     };
     const direction = descending ? -1 : 1;
+    const byName = (a: FileItem, b: FileItem) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.id.localeCompare(b.id);
+    const modified = (file: FileItem) => { const time = file.modifiedAt ? Date.parse(file.modifiedAt) : NaN; return Number.isNaN(time) ? undefined : time; };
+    const destination = (file: FileItem) => focusList.data?.destinations.get(file.id) ?? "";
     const compare = (a: FileItem, b: FileItem) => {
       switch (sort) {
-        case "largest": return b.sizeBytes - a.sizeBytes;
-        case "size": return direction * (a.sizeBytes - b.sizeBytes);
-        case "kind": return direction * a.fileKind.localeCompare(b.fileKind);
-        case "modified": return direction * ((a.modifiedAt ? Date.parse(a.modifiedAt) : 0) - (b.modifiedAt ? Date.parse(b.modifiedAt) : 0));
-        case "location": return direction * a.path.localeCompare(b.path);
-        default: return direction * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+        case "largest": return b.sizeBytes - a.sizeBytes || byName(a, b);
+        case "size": return direction * (a.sizeBytes - b.sizeBytes) || byName(a, b);
+        case "kind": return direction * (a.fileKind.localeCompare(b.fileKind) || destination(a).localeCompare(destination(b))) || byName(a, b);
+        case "modified": {
+          const left = modified(a);
+          const right = modified(b);
+          // Files without a modified time go last in either direction.
+          if (left === undefined || right === undefined) return left === right ? byName(a, b) : left === undefined ? 1 : -1;
+          return direction * (left - right) || byName(a, b);
+        }
+        case "location": return direction * a.path.localeCompare(b.path) || byName(a, b);
+        default: return direction * byName(a, b);
       }
     };
     if (focus === "duplicates") {
       // A group stays whole (suggested copy first) when any copy matches, so the copies remain identifiable.
+      // "largest" orders groups by the space removing the extra copies frees.
       return focusList.data.groups.filter((group) => group.files.some(matches))
-        .sort((a, b) => sort === "largest" ? (b.group?.recoverableBytes ?? 0) - (a.group?.recoverableBytes ?? 0) : compare(a.files[0], b.files[0]));
+        .sort((a, b) => sort === "largest"
+          ? (b.group?.recoverableBytes ?? 0) - (a.group?.recoverableBytes ?? 0) || compare(a.files[0], b.files[0])
+          : compare(a.files[0], b.files[0]));
     }
     return focusList.data.groups.map((group) => ({ ...group, files: group.files.filter(matches).sort(compare) }));
   }, [grouped, focusList.data, focus, query, kind, filters, sort, descending]);
@@ -380,11 +398,11 @@ export function LiveScan() {
               {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
             </select>
             <div className="org-sort">
-              <select aria-label="Sort files" value={sort} onChange={(e) => { setSort(e.target.value as FileSortKey); setCursors([undefined]); }}>
-                {([["name", "Name"], ["kind", "Type"], ["size", "Size"], ["modified", "Date modified"], ["location", "Location"], ["largest", "Largest first"]] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <select aria-label="Sort files" value={sort} onChange={(e) => setSort(e.target.value as FileSortKey)}>
+                {([["name", "Name"], ["kind", "Type"], ["size", "Size"], ["modified", "Date modified"], ["location", "Location"], ["largest", focus === "duplicates" ? "Most space to free" : "Largest first"]] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
               <button type="button" className="org-icon-btn" disabled={sort === "largest"} aria-label={descending ? "Sorted descending; switch to ascending" : "Sorted ascending; switch to descending"} title={descending ? "Descending" : "Ascending"}
-                onClick={() => { setDescending(!descending); setCursors([undefined]); }}>
+                onClick={() => setDescending(!descending)}>
                 {descending ? <ArrowDownWideNarrow size={15} aria-hidden="true" /> : <ArrowUpNarrowWide size={15} aria-hidden="true" />}
               </button>
             </div>
@@ -409,7 +427,7 @@ export function LiveScan() {
             <span className="flex-1"></span>
             {focus === "duplicates" && <button type="button" className="btn sm ghost" onClick={() => go("duplicates")}>Open Duplicates</button>}
             {focus === "organise" && <button type="button" className="btn sm ghost" onClick={() => go("categories")}>Organise by category…</button>}
-            <button type="button" className="btn sm" onClick={() => setScanFilter(null)}><X size={12} aria-hidden="true" /> Clear filter</button>
+            <button type="button" className="btn sm" onClick={clearContext}><X size={12} aria-hidden="true" /> Clear filter</button>
           </div>}
           <div className="org-summary">
             {!focusLabel && total !== undefined && !error && <span>{loading ? "Updating…" : `${total.toLocaleString()} ${total === 1 ? "file" : "files"}`}</span>}
@@ -430,9 +448,9 @@ export function LiveScan() {
               <Search size={22} strokeWidth={1.6} aria-hidden="true" />
               {narrowed
                 ? <><b>No files match</b><p>Try a different name, type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
-                : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></>
-                : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" onClick={() => go("duplicates")}>Check for duplicates</button><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></span></>
-                : focus === "organise" ? <><b>Nothing to organise</b><p>Every file is already in its category folder.</p><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></>
+                : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
+                : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" onClick={() => go("duplicates")}>Check for duplicates</button><button className="btn sm" onClick={clearContext}>Show all files</button></span></>
+                : focus === "organise" ? <><b>Nothing to organise</b><p>Every file is already in its category folder.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
                 : <><b>This folder has no files</b><p>Scan another folder to browse its files.</p></>}
             </div>
           ) : grouped ? (

@@ -13,7 +13,7 @@ import { formatPath } from "../lib/format";
 import { loadPreviewSettings } from "../lib/settingsPrefs";
 import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
 import { loadViewMode, type ViewMode } from "../lib/viewMode";
-import { locationSearch, parseLocation, sameScanFilter, type ScanFilter } from "../lib/navigation";
+import { locationSearch, normalizeScanFilter, parseLocation, sameScanFilter, type ScanFilter } from "../lib/navigation";
 import type {
   Device,
   FileItem,
@@ -219,7 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const commitNavigation = useCallback((intent: NavigationIntent) => {
     const shortcut = intent.shortcut;
     const id = shortcut ? ++shortcutId.current : undefined;
-    const filter = intent.page === "scan" ? intent.filter ?? null : null;
+    const filter = intent.page === "scan" ? normalizeScanFilter(intent.filter ?? null) : null;
     if (!intent.fromHistory) {
       const search = locationSearch(intent.page, filter);
       if (window.location.search !== search) window.history.pushState(null, "", search);
@@ -247,7 +247,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [commitNavigation]);
 
   const go = useCallback((page: PageKey, filter?: ScanFilter | null) => requestNavigation({ page, filter }), [requestNavigation]);
-  const setScanFilter = useCallback((filter: ScanFilter | null) => {
+  const setScanFilter = useCallback((next: ScanFilter | null) => {
+    const filter = normalizeScanFilter(next);
     if (stateRef.current.page !== "scan" || sameScanFilter(stateRef.current.scanFilter, filter)) return;
     window.history.replaceState(null, "", locationSearch("scan", filter));
     update((s) => { s.scanFilter = filter; });

@@ -15,3 +15,16 @@ test("other pages and unknown values carry no Organize filter", () => {
   assert.equal(parseLocation("?page=nowhere"), null);
   assert.equal(parseLocation(""), null);
 });
+
+test("Overview contexts open with their most useful sort, kept in the URL", async () => {
+  const { withContextSort } = await import("../src/lib/navigation.ts");
+  assert.equal(withContextSort({ focus: "large" }).sort, "largest");
+  assert.equal(withContextSort({ focus: "duplicates" }).sort, "largest");
+  assert.equal(withContextSort({ focus: "organise" }).sort, "kind");
+  assert.equal(withContextSort({ kind: "video" }).sort, "largest");
+  assert.equal(withContextSort({ focus: "large", sort: "name" }).sort, "name");
+  const search = locationSearch("scan", { focus: "organise", sort: "modified", descending: true });
+  assert.equal(search, "?page=scan&show=organise&sort=modified&dir=desc");
+  assert.deepEqual(parseLocation(search).filter, { focus: "organise", sort: "modified", descending: true });
+  assert.deepEqual(parseLocation("?page=scan&sort=name").filter, null);
+});
