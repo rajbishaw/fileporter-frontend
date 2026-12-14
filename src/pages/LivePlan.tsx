@@ -96,7 +96,9 @@ export function PlanStatus({ flow, runningLabel }: { flow: PlanFlow; runningLabe
     <>
       {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message} ({error.code}) {(error.code === "E_PLAN_STALE" || error.code === "E_NOT_FOUND") && <button className="btn sm" onClick={() => { void flow.preview(); }}>Preview again</button>}</div>}
       {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">{result.status}: {result.detail} {result.error && <span>{result.error.message} ({result.error.code})</span>} <button className="btn sm" onClick={() => go("history")}>View history (undo)</button></div>}
-      {operationId && <div className="card mb-3"><span className="spin"></span> {runningLabel}… {progress && `${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""} files`} <button className="btn sm" onClick={flow.cancel}>Cancel</button></div>}
+      {operationId && <div className="card mb-3"><span className="spin"></span> {runningLabel}… {progress && (progress.phase === "archiving" && progress.bytesTotal
+        ? `zipping ${fmt(progress.bytesDone ?? 0)} of ${fmt(progress.bytesTotal)}`
+        : `${progress.phase === "trashing" ? "moving originals: " : ""}${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""} files`)} <button className="btn sm" onClick={flow.cancel}>Cancel</button></div>}
     </>
   );
 }

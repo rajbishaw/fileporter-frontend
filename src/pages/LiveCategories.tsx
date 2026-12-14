@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { CategorySummary } from "@bindings/CategorySummary";
+import type { CleanupAction } from "@bindings/CleanupAction";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { FileItem } from "@bindings/FileItem";
 import type { FileKind } from "@bindings/FileKind";
@@ -10,8 +11,10 @@ import type { OpProgress } from "@bindings/OpProgress";
 import type { OrganizeLayout } from "@bindings/OrganizeLayout";
 import type { Plan } from "@bindings/Plan";
 import type { ScanSummary } from "@bindings/ScanSummary";
+import type { SuggestionsPage } from "@bindings/SuggestionsPage";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
+import { hasCommand } from "../backend/features";
 import { onBackendEvent, track } from "../backend/events";
 import { loadPlanActions } from "../backend/plans";
 import { AssistantSuggestions } from "../components/AssistantSuggestions";
@@ -19,9 +22,10 @@ import { CategoryBrowser } from "../components/CategoryBrowser";
 import { FileListView } from "../components/FileListView";
 import { SuggestionsLauncher, SuggestionsPopup, SuggestionsSummary } from "../components/Suggestions";
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
-import { dismissalKey, plannedSuggestion, reviewSuggestions, type AssistantSuggestion } from "../lib/suggestions";
+import { errorDetail } from "../lib/duplicates";
+import { backendSuggestion, dismissalKey, plannedSuggestion, type AssistantSuggestion } from "../lib/suggestions";
 import { useApp } from "../state/AppContext";
-import { planComplete } from "./LivePlan";
+import { PlanCard, PlanStatus, planComplete, usePlanFlow } from "./LivePlan";
 
 const DISMISSED_KEY = "fileporter.dismissedSuggestions";
 
@@ -63,6 +67,16 @@ export function LiveCategories() {
   const [progress, setProgress] = useState<OpProgress | null>(null);
   const [result, setResult] = useState<OpCompleted | null>(null);
   const notifiedError = useRef<AppError | null>(null);
+  const [assist, setAssist] = useState<SuggestionsPage | null>(null);
+  const [assistLoading, setAssistLoading] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+  const [cleanupAction, setCleanupAction] = useState<CleanupAction>("trash");
+  const [cleanupFolder, setCleanupFolder] = useState("");
+  const [archiveName, setArchiveName] = useState("");
+  const cleanupFlow = usePlanFlow(() => {
+    setSelected((previous) => new Set([...previous].filter((id) => id.startsWith("organize:"))));
+    setFilesRevision((value) => value + 1);
+  });
 
   useEffect(() => {
     if (error && error !== notifiedError.current && state.page !== "categories" && !suggestionsOpen) {
@@ -126,6 +140,47 @@ export function LiveCategories() {
       .finally(() => { if (active) setScannedFilesLoading(false); });
     return () => { active = false; };
   }, [scan, filesRevision]);
+
+  useEffect(() => {
+    if (!scan || !hasCommand(state.backend?.ping, "suggestions_list")) { setAssist(null); return; }
+    let active = true;
+    setAssistLoading(true);
+    api.suggestionsList({ scanId: scan.scanId, limit: 50 })
+      .then((page) => { if (active) setAssist(page); })
+      .catch((e: unknown) => { if (active) { setAssist(null); setError(toAppError(e)); } })
+      .finally(() => { if (active) setAssistLoading(false); });
+    return () => { active = false; };
+  }, [scan, filesRevision, state.backend?.ping]);
+
+  const loadMoreSuggestions = async () => {
+    if (!scan || !assist?.nextCursor || assistLoading) return;
+    setAssistLoading(true);
+    try {
+      const page = await api.suggestionsList({ scanId: scan.scanId, limit: 50, cursor: assist.nextCursor });
+      setAssist((previous) => previous && { ...page, items: [...previous.items, ...page.items] });
+    } catch (e) {
+      setError(toAppError(e));
+    } finally {
+      setAssistLoading(false);
+    }
+  };
+
+  const checkDuplicates = async () => {
+    if (!scan || checkingDuplicates) return;
+    setCheckingDuplicates(true);
+    try {
+      const { operationId } = await api.duplicatesFind({ scanId: scan.scanId });
+      let stop = () => {};
+      stop = track(operationId, (event) => {
+        if (event.name !== "op://completed") return;
+        setCheckingDuplicates(false);
+        queueMicrotask(() => stop());
+      });
+    } catch (e) {
+      setCheckingDuplicates(false);
+      setError(toAppError(e));
+    }
+  };
 
   useEffect(() => {
     if (!scan || !kind) return;
@@ -200,12 +255,41 @@ export function LiveCategories() {
       return [{ ...plannedSuggestion(action, trashLabel), id: `organize:${file.id}`, fileId: file.id,
         category: "organize", sizeBytes: file.sizeBytes, dismissalKey: dismissalKey("organize", file) }];
     });
-    return [...moves, ...reviewSuggestions(scannedFiles)].filter((item) => !dismissed.has(item.dismissalKey));
-  }, [plan, scannedFiles, filesById, trashLabel, dismissed]);
-  const pendingCount = suggestions.filter((item) => !item.disabled).length;
-  const suggestedFiles = new Set(suggestions.map((item) => item.fileId));
-  const reviewSelected = suggestions.some((item) => item.category !== "organize" && selected.has(item.id));
-  const dismiss = (item: AssistantSuggestion) => {
+    return [...moves.filter((item) => !dismissed.has(item.dismissalKey)), ...(assist?.items ?? []).map(backendSuggestion)];
+  }, [plan, filesById, trashLabel, dismissed, assist]);
+  const moveSuggestions = suggestions.filter((item) => item.category === "organize");
+  const backendTotal = (assist?.totals ?? []).reduce((total, item) => total + item.count, 0);
+  const pendingCount = moveSuggestions.filter((item) => !item.disabled).length + backendTotal;
+  const counts = {
+    organize: moveSuggestions.length,
+    ...Object.fromEntries((assist?.totals ?? []).map((item) => [item.kind, item.count])),
+    all: moveSuggestions.length + backendTotal,
+  };
+  const movedBytes = moveSuggestions.reduce((total, item) => total + item.sizeBytes, 0);
+  const cleanupChosen = suggestions.filter((item) => item.category !== "organize" && selected.has(item.id));
+  const cleanupFileIds = [...new Set(cleanupChosen.map((item) => item.fileId))];
+  const reviewSelected = cleanupChosen.length > 0;
+  const previewCleanup = () => {
+    if (!scan || !cleanupFileIds.length) return;
+    void cleanupFlow.preview(() => api.cleanupPreview({
+      scanId: scan.scanId, fileIds: cleanupFileIds, action: cleanupAction,
+      ...(cleanupAction === "moveToFolder" && cleanupFolder ? { destFolderId: cleanupFolder } : {}),
+      ...(cleanupAction === "archive" ? { archiveName: archiveName.trim() } : {}),
+    }));
+  };
+  const dismiss = async (item: AssistantSuggestion) => {
+    if (item.suggestionId) {
+      try {
+        await api.suggestionsDismiss({ suggestionIds: [item.suggestionId] });
+        setSelected((previous) => { const next = new Set(previous); next.delete(item.id); return next; });
+        setAssist((previous) => previous && { ...previous, items: previous.items.filter((entry) => entry.suggestionId !== item.suggestionId) });
+        if (scan) {
+          const fresh = await api.suggestionsList({ scanId: scan.scanId, limit: 1 });
+          setAssist((previous) => previous && { ...previous, totals: fresh.totals, duplicatesChecked: fresh.duplicatesChecked });
+        }
+      } catch (e) { setError(toAppError(e)); }
+      return;
+    }
     try {
       const next = new Set(dismissed).add(item.dismissalKey);
       localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]));
@@ -315,7 +399,7 @@ export function LiveCategories() {
       <SuggestionsLauncher count={pendingCount} visible={!!operationId || !!result || !!error} onOpen={() => setSuggestionsOpen(true)} />
       {suggestionsOpen && <SuggestionsPopup onClose={() => { setConfirming(false); setSuggestionsOpen(false); }} dismissDisabled={busy}>
       <div className="suggestions-popup-body">
-        {(previewLoading || scannedFilesLoading) && <p role="status">Finding suggestions…</p>}
+        {(previewLoading || scannedFilesLoading || assistLoading) && <p role="status">Finding suggestions…</p>}
         {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
           {result.status}: {result.detail} {result.error && `${result.error.message} (${result.error.code})`}
           <button className="btn sm" onClick={() => { setSuggestionsOpen(false); go("history"); }}>View history and undo</button>
@@ -323,8 +407,8 @@ export function LiveCategories() {
         {operationId && <div className="banner" role="status">Organizing… {progress && `${progress.phase}: ${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""}`}
           <button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel operation</button></div>}
         {!previewLoading && !plan && !operationId && <p role="status">Organization suggestions are unavailable. <button className="btn sm" onClick={preview}>Try again</button></p>}
-        <SuggestionsSummary count={suggestedFiles.size}
-          bytes={scannedFiles.filter((file) => suggestedFiles.has(file.id)).reduce((total, file) => total + file.sizeBytes, 0)} />
+        <SuggestionsSummary count={counts.all}
+          bytes={movedBytes + (assist?.totals ?? []).reduce((total, item) => total + item.bytes, 0)} />
         {plan && (!!plan.skippedProjects || includeProjects) && <div className="banner info">
           {includeProjects ? "Code projects are included in this preview." : `${plan.skippedProjects} code ${plan.skippedProjects === 1 ? "project was" : "projects were"} left out so their files stay together.`}
           <button className="btn sm" disabled={busy || !!operationId} onClick={() => { setIncludeProjects(!includeProjects); setPlan(null); }}>{includeProjects ? "Leave projects out" : "Include them"}</button>
@@ -340,7 +424,12 @@ export function LiveCategories() {
           }]))}
           managerLabel={state.backend?.capabilities.fileManagerLabel ?? "file manager"}
           onReveal={(id) => { api.filesReveal({ id }).catch((e: unknown) => setError(toAppError(e))); }}
-          onDismiss={dismiss}
+          onDismiss={(item) => { void dismiss(item); }}
+          counts={counts}
+          emptyDuplicates={assist && !assist.duplicatesChecked
+            ? <p>Duplicates haven’t been checked for this scan. <button className="btn sm" disabled={checkingDuplicates} onClick={() => { void checkDuplicates(); }}>{checkingDuplicates ? "Checking…" : "Check for duplicates"}</button></p>
+            : undefined}
+          footer={assist?.nextCursor && <button type="button" className="btn sm suggestions-show-more" disabled={assistLoading} onClick={() => { void loadMoreSuggestions(); }}>Load more suggestions</button>}
           onSelect={(ids, checked) => {
             setConfirmed(false);
             setConfirming(false);
@@ -350,7 +439,27 @@ export function LiveCategories() {
               return next;
             });
           }} /></div>
-        {reviewSelected && <div className="banner warn">Review-only suggestions cannot be applied yet. Deselect them to apply file moves.</div>}
+        {reviewSelected && !confirming && hasCommand(state.backend?.ping, "cleanup_preview") && <div className="card">
+          <b>Clean up {cleanupFileIds.length} selected {cleanupFileIds.length === 1 ? "file" : "files"}</b>
+          {chosen.length > 0 && <p className="small muted">File moves and clean-ups are applied separately. Clear one kind of selection to continue with the other.</p>}
+          <div className="row mt-2">
+            <select aria-label="Clean-up action" value={cleanupAction} disabled={cleanupFlow.busy || !!cleanupFlow.operationId} onChange={(e) => { setCleanupAction(e.target.value as CleanupAction); cleanupFlow.setPlan(null); }}>
+              <option value="trash">Move to {trashLabel}</option>
+              <option value="moveToFolder">Move to a review folder</option>
+              <option value="archive">Zip into an archive</option>
+            </select>
+            {cleanupAction === "moveToFolder" && <select aria-label="Review folder" value={cleanupFolder} onChange={(e) => { setCleanupFolder(e.target.value); cleanupFlow.setPlan(null); }}>
+              <option value="">“FilePorter Review” in the scanned folder</option>
+              {folders.filter((folder) => folder.available).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+            </select>}
+            {cleanupAction === "archive" && <input type="text" aria-label="Archive name" placeholder="Old reports" value={archiveName} onChange={(e) => { setArchiveName(e.target.value); cleanupFlow.setPlan(null); }} />}
+            <button className="btn pri" disabled={!!chosen.length || cleanupFlow.busy || !!cleanupFlow.operationId || (cleanupAction === "archive" && !archiveName.trim())} onClick={previewCleanup}>Preview clean-up…</button>
+          </div>
+          {cleanupFlow.error?.code === "E_INVALID_INPUT" && errorDetail(cleanupFlow.error, "groupId") && <div className="banner warn mt-2">Keep at least one copy of each duplicate. Deselect one of the copies.</div>}
+          {cleanupFlow.error?.code === "E_INVALID_INPUT" && errorDetail(cleanupFlow.error, "field") === "archiveName" && <div className="banner warn mt-2">Choose a different archive name.</div>}
+        </div>}
+        <PlanStatus flow={cleanupFlow} runningLabel={cleanupAction === "archive" ? "Archiving" : "Cleaning up"} />
+        <PlanCard flow={cleanupFlow} />
         {confirming && <div className="card">
           <b>Confirm these file changes</b>
           <p className="small muted">Only the files listed below will be moved.</p>

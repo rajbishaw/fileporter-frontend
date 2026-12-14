@@ -10,7 +10,7 @@ type Tab = "all" | AssistantCategory;
 const TABS: { id: Tab; label: string }[] = [
   { id: "all", label: "All" }, { id: "organize", label: "Organize" },
   { id: "duplicates", label: "Duplicates" }, { id: "large", label: "Large Files" },
-  { id: "cleanup", label: "Cleanup" },
+  { id: "temporary", label: "Temporary" }, { id: "old", label: "Old Files" },
 ];
 const PAGE_SIZE = 30;
 
@@ -50,7 +50,7 @@ function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, on
       {item.warning && <div className="suggestion-warning">{item.warning}</div>}
       {expanded && <div className="suggestion-review-content">
         <p>{item.explanation}</p>
-        {item.category !== "organize" && <p>Review only. FilePorter cannot clean up this file yet.</p>}
+        {item.category !== "organize" && <p>Select it to preview a clean-up. Nothing changes until you confirm.</p>}
         <div className="row">
           {onReveal && item.category !== "organize" && <button type="button" className="btn sm" disabled={disabled} onClick={onReveal}>Show in {managerLabel}</button>}
           {onDismiss && <button type="button" className="btn sm" disabled={disabled} onClick={onDismiss}>Dismiss suggestion</button>}
@@ -104,7 +104,7 @@ export function SuggestionsSummary({ count, bytes }: { count: number; bytes: num
   </div>;
 }
 
-export function SuggestionsList({ suggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel }: {
+export function SuggestionsList({ suggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel, counts, emptyDuplicates, footer }: {
   suggestions: SuggestionView[];
   selected: ReadonlySet<string>;
   onSelect: (ids: string[], checked: boolean) => void;
@@ -113,6 +113,10 @@ export function SuggestionsList({ suggestions, selected, onSelect, disabled = fa
   onDismiss?: (id: string) => void;
   onReveal?: (id: string) => void;
   managerLabel?: string;
+  /** Totals across every page, from the backend; falls back to the loaded items. */
+  counts?: Partial<Record<Tab, number>>;
+  emptyDuplicates?: ReactNode;
+  footer?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("all");
   const [destination, setDestination] = useState("");
@@ -139,7 +143,7 @@ export function SuggestionsList({ suggestions, selected, onSelect, disabled = fa
     <div className="suggestions-tabs" role="tablist" aria-label="Suggestion categories" onKeyDown={onKeyDown}>
       {TABS.map((item) => <button key={item.id} type="button" role="tab" id={`${id}-${item.id}`} aria-controls={`${id}-panel`}
         aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} className={tab === item.id ? "active" : ""}
-        onClick={() => activate(item.id)}>{item.label} <span>{item.id === "all" ? suggestions.length : suggestions.filter((suggestion) => suggestion.category === item.id).length}</span></button>)}
+        onClick={() => activate(item.id)}>{item.label} <span>{counts?.[item.id] ?? (item.id === "all" ? suggestions.length : suggestions.filter((suggestion) => suggestion.category === item.id).length)}</span></button>)}
     </div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
       <div className="suggestions-controls">
@@ -158,7 +162,8 @@ export function SuggestionsList({ suggestions, selected, onSelect, disabled = fa
           onDismiss={onDismiss ? () => onDismiss(item.id) : undefined}
           onReveal={onReveal ? () => onReveal(item.id) : undefined} managerLabel={managerLabel} />)}
         {visible < filtered.length && <button type="button" className="btn sm suggestions-show-more" onClick={() => setVisible((previous) => previous + PAGE_SIZE)}>Show more</button>}
-      </div> : <p className="suggestions-empty">{tab === "duplicates" ? "Duplicate suggestions are not available yet." : "No suggestions in this category."}</p>}
+      </div> : <div className="suggestions-empty">{tab === "duplicates" && emptyDuplicates ? emptyDuplicates : <p>No suggestions in this category.</p>}</div>}
+      {footer}
     </div>
   </>;
 }

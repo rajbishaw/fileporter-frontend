@@ -12,6 +12,7 @@ import type { ScanSummary } from "@bindings/ScanSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
+import { hasCommand } from "../backend/features";
 import { errorDetail } from "../lib/duplicates";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
@@ -116,7 +117,7 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
 }
 
 export function LiveRules() {
-  const { go, toast } = useApp();
+  const { state, go, toast } = useApp();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [scan, setScan] = useState<ScanSummary | null>(null);
@@ -138,7 +139,9 @@ export function LiveRules() {
     setFolders(granted);
   }, []);
 
+  const suggestionsSupported = hasCommand(state.backend?.ping, "rules_suggestions");
   useEffect(() => {
+    if (!suggestionsSupported) return;
     let active = true;
     api.rulesSuggestions().then((items) => { if (active) setSuggestions(items); })
       .catch((e: unknown) => { if (active) setError(toAppError(e)); });
@@ -149,7 +152,7 @@ export function LiveRules() {
       setSuggestions((items) => [...items.filter((existing) => existing.ruleId !== item.ruleId), item]);
     });
     return () => { active = false; off(); };
-  }, [setError]);
+  }, [setError, suggestionsSupported]);
 
   const reviewSuggestion = (item: RuleSuggestion) => {
     void flow.preview(async () => {

@@ -3,6 +3,7 @@ import type { AppError } from "@bindings/AppError";
 import type { DeviceSelf } from "@bindings/DeviceSelf";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
+import { hasCommand } from "../backend/features";
 import { cx } from "../lib/cx";
 import { useApp } from "../state/AppContext";
 import { useSharing } from "../state/SharingContext";
@@ -40,11 +41,12 @@ export function LiveDevices() {
   }, [refreshDevices]);
 
   useEffect(() => {
+    if (!hasCommand(state.backend?.ping, "device_self")) return;
     let active = true;
     api.deviceSelf().then((value) => { if (active) setSelf(value); })
       .catch((e: unknown) => console.error("Could not load this computer's address.", e));
     return () => { active = false; };
-  }, []);
+  }, [state.backend?.ping]);
 
   const manual = async () => {
     const clean = host.trim();

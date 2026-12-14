@@ -2,6 +2,8 @@ import type { ActionKind } from "@bindings/ActionKind";
 import type { PlannedAction } from "@bindings/PlannedAction";
 import type { ConflictPolicy } from "@bindings/ConflictPolicy";
 import type { FileItem } from "@bindings/FileItem";
+import type { SuggestionItem } from "@bindings/SuggestionItem";
+import type { SuggestionKind } from "@bindings/SuggestionKind";
 
 export interface Suggestion {
   id: string;
@@ -13,17 +15,18 @@ export interface Suggestion {
   disabled?: boolean;
 }
 
-export type AssistantCategory = "organize" | "duplicates" | "large" | "cleanup";
+export type AssistantCategory = "organize" | SuggestionKind;
 
 export interface AssistantSuggestion extends Suggestion {
   category: AssistantCategory;
   fileId: string;
   sizeBytes: number;
   dismissalKey: string;
+  path?: string;
+  /** Backend suggestion ID; dismissals of these are stored by the backend. */
+  suggestionId?: string;
+  keepFileId?: string;
 }
-
-const LARGE_FILE_BYTES = 500_000_000;
-const TEMPORARY_EXTENSIONS = new Set(["tmp", "temp", "part", "crdownload", "download"]);
 
 export function suggestionFolder(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
@@ -34,22 +37,14 @@ export function dismissalKey(category: AssistantCategory, file: FileItem): strin
   return JSON.stringify([category, file.path, file.sizeBytes, file.modifiedAt ?? null]);
 }
 
-export function reviewSuggestions(files: FileItem[]): AssistantSuggestion[] {
-  return files.flatMap((file) => {
-    if (file.isPlaceholder || file.isSymlink) return [];
-    const result: AssistantSuggestion[] = [];
-    const add = (category: "large" | "cleanup", explanation: string) => result.push({
-      id: `${category}:${file.id}`, fileId: file.id, category, name: file.name,
-      sizeBytes: file.sizeBytes, action: "Review", explanation, destination: "",
-      dismissalKey: dismissalKey(category, file),
-    });
-    if (file.sizeBytes >= LARGE_FILE_BYTES) add("large", "This file uses considerable storage. Review whether you still need it.");
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    if (file.name.includes(".") && extension && TEMPORARY_EXTENSIONS.has(extension)) {
-      add("cleanup", "This filename has a temporary or incomplete-download extension. Check it before deciding what to do.");
-    }
-    return result;
-  });
+/** Backend suggestions are review-first: selecting them leads to a clean-up preview, never a direct change. */
+export function backendSuggestion(item: SuggestionItem): AssistantSuggestion {
+  return {
+    id: `${item.kind}:${item.suggestionId}`, suggestionId: item.suggestionId, fileId: item.fileId,
+    category: item.kind, name: item.name, sizeBytes: item.sizeBytes, path: item.path,
+    action: "Review", explanation: item.reason, destination: "", dismissalKey: item.suggestionId,
+    ...(item.keepFileId ? { keepFileId: item.keepFileId } : {}),
+  };
 }
 
 export function groupSuggestions(suggestions: Suggestion[]): Map<string, Suggestion[]> {

@@ -124,6 +124,19 @@ export function LiveSettings() {
     }
   };
 
+  const restoreSuggestions = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { changed } = await api.suggestionsRestore({ all: true });
+      setMessage({ type: "success", text: changed ? `${changed} dismissed ${changed === 1 ? "suggestion is" : "suggestions are"} back.` : "No suggestions were dismissed." });
+    } catch (e) {
+      setError(toAppError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const revoke = async (id: string) => {
     setBusy(true);
     setError(null);
@@ -236,6 +249,9 @@ export function LiveSettings() {
           </div>
         ))}
         <button className="btn sm" disabled={busy || !Object.keys(draft.categoryExtensions).length} onClick={() => change({ categoryExtensions: {} })}>Reset categories to defaults</button>
+        <b className="block mt-3">Suggestions</b>
+        <p className="small muted">Bring back suggestions you chose “Not now” for. This happens straight away.</p>
+        <button className="btn sm" disabled={busy} onClick={() => { void restoreSuggestions(); }}>Show dismissed suggestions again</button>
       </div>}
       <div className="card">
         <b>Folder access</b>

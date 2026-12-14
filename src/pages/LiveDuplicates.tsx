@@ -11,6 +11,7 @@ import type { RegenerableFolders } from "@bindings/RegenerableFolders";
 import type { ScanSummary } from "@bindings/ScanSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
+import { hasCommand } from "../backend/features";
 import { track } from "../backend/events";
 import { FileListView } from "../components/FileListView";
 import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
@@ -345,7 +346,7 @@ function IdenticalFoldersSection({ scan }: { scan: ScanSummary }) {
 }
 
 export function LiveDuplicates() {
-  const { go } = useApp();
+  const { state, go } = useApp();
   const [scan, setScan] = useState<ScanSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>("copies");
@@ -362,7 +363,8 @@ export function LiveDuplicates() {
   return (
     <>
       <div className="seg mb-3" role="tablist" aria-label="Duplicate views">
-        {([["copies", "Exact copies"], ["regenerable", "Project folders"], ["folders", "Identical folders"]] as const).map(([id, label]) =>
+        {([["copies", "Exact copies", "duplicates_list"], ["regenerable", "Project folders", "regenerable_folders_list"], ["folders", "Identical folders", "folder_duplicates_list"]] as const)
+          .filter(([, , command]) => command === "duplicates_list" || hasCommand(state.backend?.ping, command)).map(([id, label]) =>
           <button key={id} role="tab" aria-selected={section === id} className={section === id ? "on" : ""} onClick={() => setSection(id)}>{label}</button>)}
       </div>
       <ExactCopies scan={scan} scope={scope} onScope={setScope} active={section === "copies"} />

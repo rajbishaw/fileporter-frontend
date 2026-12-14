@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dismissalKey, groupSuggestions, plannedSuggestion, reviewSuggestions, suggestionFolder, suggestionPageNumbers } from "../src/lib/suggestions.ts";
+import { backendSuggestion, dismissalKey, groupSuggestions, plannedSuggestion, suggestionFolder, suggestionPageNumbers } from "../src/lib/suggestions.ts";
 
 const action = {
   actionId: "a1",
@@ -62,19 +62,19 @@ test("pagination includes boundaries and nearby pages without unbounded page but
   assert.deepEqual(suggestionPageNumbers(2, 5), [0, 1, 2, 3, 4]);
 });
 
-test("review suggestions use the 500 MB threshold and conservative temporary extensions", () => {
-  const file = { id: "f", name: "notes.txt", path: "/notes.txt", location: [], sizeBytes: 499_999_999,
-    modifiedAt: "2026-01-01", fileKind: "other", isPlaceholder: false, isSymlink: false };
-  assert.deepEqual(reviewSuggestions([file]), []);
-  assert.deepEqual(reviewSuggestions([{ ...file, sizeBytes: 500_000_000 }]).map((item) => item.category), ["large"]);
-  assert.deepEqual(reviewSuggestions([{ ...file, name: "unfinished.CRDOWNLOAD" }]).map((item) => item.category), ["cleanup"]);
-  assert.deepEqual(reviewSuggestions([{ ...file, name: "tmp" }, { ...file, name: "unfinished.tmp", isPlaceholder: true },
-    { ...file, name: "unfinished.tmp", isSymlink: true }]), []);
+test("backend suggestions keep their backend ID, reason and kept copy", () => {
+  const suggestion = backendSuggestion({ suggestionId: "sg-1", kind: "duplicates", fileId: "file-03", name: "IMG (1).HEIC",
+    path: "/p/IMG (1).HEIC", location: [], sizeBytes: 10, reason: "Identical copy", keepFileId: "file-02" });
+  assert.equal(suggestion.id, "duplicates:sg-1");
+  assert.equal(suggestion.suggestionId, "sg-1");
+  assert.equal(suggestion.category, "duplicates");
+  assert.equal(suggestion.explanation, "Identical copy");
+  assert.equal(suggestion.keepFileId, "file-02");
 });
 
 test("dismissal keys survive rescans but change when file metadata changes", () => {
   const file = { id: "first", path: "/files/item.tmp", sizeBytes: 20, modifiedAt: "2026-01-01" };
-  assert.equal(dismissalKey("cleanup", file), dismissalKey("cleanup", { ...file, id: "next" }));
-  assert.notEqual(dismissalKey("cleanup", file), dismissalKey("cleanup", { ...file, modifiedAt: "2026-01-02" }));
-  assert.notEqual(dismissalKey("large", file), dismissalKey("cleanup", file));
+  assert.equal(dismissalKey("organize", file), dismissalKey("organize", { ...file, id: "next" }));
+  assert.notEqual(dismissalKey("organize", file), dismissalKey("organize", { ...file, modifiedAt: "2026-01-02" }));
+  assert.notEqual(dismissalKey("large", file), dismissalKey("organize", file));
 });
