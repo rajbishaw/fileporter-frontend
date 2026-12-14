@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
@@ -17,7 +17,10 @@ import { PlanCard, PlanStatus, usePlanFlow } from "./LivePlan";
 import { FilePreview } from "../components/FileVisuals";
 import { EmptyBox } from "../components/ui";
 import { fmt } from "../lib/format";
-import { createThumbnailLoader, fileDate, fileType } from "../lib/categoryFiles";
+import { CATEGORY_LABELS, createThumbnailLoader, fileDate, fileType, inferFileKind } from "../lib/categoryFiles";
+import { FOCUS_LABELS, LARGE_FILE_BYTES, type OrganizeFocus } from "../lib/navigation";
+import type { DuplicateGroup } from "@bindings/DuplicateGroup";
+import type { PlannedAction } from "@bindings/PlannedAction";
 import { useApp } from "../state/AppContext";
 
 function errorOf(error: unknown): AppError {
@@ -25,7 +28,7 @@ function errorOf(error: unknown): AppError {
 }
 
 export function LiveScan() {
-  const { state, update, announce, consumeShortcut } = useApp();
+  const { state, update, announce, consumeShortcut, go, setScanFilter } = useApp();
   const scan = state.liveScan;
   const searchRef = useRef<HTMLInputElement>(null);
   const chooseFolderRef = useRef<HTMLButtonElement>(null);
@@ -36,7 +39,9 @@ export function LiveScan() {
   const [error, setError] = useState<AppError | null>(null);
   const [startError, setStartError] = useState<AppError | null>(null);
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<FileKind | "">("");
+  const focus = state.scanFilter?.focus;
+  const kind: FileKind | "" = state.scanFilter?.kind ?? "";
+  const setKind = (value: FileKind | "") => setScanFilter(focus || value ? { ...(focus ? { focus } : {}), ...(value ? { kind: value } : {}) } : null);
   const [sort, setSort] = useState<FileSortKey>("name");
   const [descending, setDescending] = useState(false);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -109,14 +114,18 @@ export function LiveScan() {
   ];
   const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
+  useEffect(() => { setCursors([undefined]); setPicked(new Map()); }, [focus, kind]);
+  const grouped = focus === "duplicates" || focus === "organise";
+  const focusList = useFocusFiles(grouped ? focus : undefined, scan.status === "scanning" ? undefined : scanId, listRevision);
   useEffect(() => {
-    if (!scanId || scan.status === "scanning") return;
+    if (!scanId || scan.status === "scanning" || grouped) return;
     let active = true;
     setLoading(true);
     setError(null);
     api.filesList({
       scanId, limit: 50, sort, direction: descending ? "desc" : "asc",
       ...(kind ? { kind } : {}), ...(query ? { query } : {}), ...(cursor ? { cursor } : {}), ...filters,
+      ...(focus === "large" ? { minSize: Math.max(filters.minSize ?? 0, LARGE_FILE_BYTES) } : {}),
     }).then((page) => {
       if (!active) return;
       if (!cursor) setTotal(page.total);
@@ -146,7 +155,47 @@ export function LiveScan() {
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [scanId, scan.status, query, kind, sort, descending, cursor, filters, update, listRevision]);
+  }, [scanId, scan.status, query, kind, focus, grouped, sort, descending, cursor, filters, update, listRevision]);
+
+  // Duplicate groups and organise moves come from the backend's own detection; search, type, filters and sort narrow what is loaded.
+  const focusGroups = useMemo(() => {
+    if (!grouped || !focusList.data) return [];
+    const needle = query.trim().toLowerCase();
+    const from = filters.modifiedAfter ? Date.parse(filters.modifiedAfter) : undefined;
+    const to = filters.modifiedBefore ? Date.parse(filters.modifiedBefore) : undefined;
+    const matches = (file: FileItem) => {
+      if (needle && !file.name.toLowerCase().includes(needle)) return false;
+      if (kind && file.fileKind !== kind) return false;
+      if (filters.minSize !== undefined && file.sizeBytes < filters.minSize) return false;
+      if (filters.maxSize !== undefined && file.sizeBytes > filters.maxSize) return false;
+      if (from === undefined && to === undefined) return true;
+      const modified = file.modifiedAt ? Date.parse(file.modifiedAt) : NaN;
+      return !Number.isNaN(modified) && (from === undefined || modified >= from) && (to === undefined || modified <= to);
+    };
+    const direction = descending ? -1 : 1;
+    const compare = (a: FileItem, b: FileItem) => {
+      switch (sort) {
+        case "largest": return b.sizeBytes - a.sizeBytes;
+        case "size": return direction * (a.sizeBytes - b.sizeBytes);
+        case "kind": return direction * a.fileKind.localeCompare(b.fileKind);
+        case "modified": return direction * ((a.modifiedAt ? Date.parse(a.modifiedAt) : 0) - (b.modifiedAt ? Date.parse(b.modifiedAt) : 0));
+        case "location": return direction * a.path.localeCompare(b.path);
+        default: return direction * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      }
+    };
+    if (focus === "duplicates") {
+      // A group stays whole (suggested copy first) when any copy matches, so the copies remain identifiable.
+      return focusList.data.groups.filter((group) => group.files.some(matches))
+        .sort((a, b) => sort === "largest" ? (b.group?.recoverableBytes ?? 0) - (a.group?.recoverableBytes ?? 0) : compare(a.files[0], b.files[0]));
+    }
+    return focusList.data.groups.map((group) => ({ ...group, files: group.files.filter(matches).sort(compare) }));
+  }, [grouped, focusList.data, focus, query, kind, filters, sort, descending]);
+  const visibleItems = grouped ? focusGroups.flatMap((group) => group.files) : items;
+  const listLoading = grouped ? focusList.loading : loading;
+  const listError = grouped ? focusList.error : error;
+  const narrowed = !!(query || kind || activeFilters.length);
+  const focusCount = !grouped ? total : narrowed ? visibleItems.length : focusList.data?.files;
+  const focusLabel = [focus && FOCUS_LABELS[focus], kind && CATEGORY_LABELS[kind]].filter(Boolean).join(" · ");
   useEffect(() => { setPicked(new Map()); cleanup.setPlan(null); }, [scanId]);
   useEffect(() => {
     if (!picked.size) return;
@@ -251,6 +300,20 @@ export function LiveScan() {
     }
     return [scan.summary?.folderName, ...file.location, file.name].filter(Boolean).join(" › ");
   };
+  const fileList = (files: FileItem[], describe?: (file: FileItem) => ReactNode) => (
+    <FileListView revision={scanId ?? ""} load={loadThumbnail} selector={false} items={files.map((file) => ({
+      file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
+        path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
+        thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
+      collapsePath: true,
+      description: describe?.(file),
+      selected: picked.has(file.id),
+      selectionDisabled: !!cleanup.operationId,
+      onSelect: (on: boolean) => setPicked((previous) => { const next = new Map(previous); if (on) next.set(file.id, file); else next.delete(file.id); return next; }),
+      actions: <><button className="btn sm" onClick={(event) => { infoButtonRef.current = event.currentTarget; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
+        <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button></>,
+    }))} />
+  );
   const showError = error ?? scan.error;
   const percentage = scan.progress?.total
     ? Math.min(100, (scan.progress.filesScanned / scan.progress.total) * 100)
@@ -338,39 +401,56 @@ export function LiveScan() {
             <label>Modified after <input type="date" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
             <label>before <input type="date" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
           </div>
+          {focusLabel && <div key={focusLabel} className="org-focus" role="status">
+            <b>{focusLabel}</b>
+            {focus === "large" && <span className="org-focus-hint">Over {fmt(LARGE_FILE_BYTES)}</span>}
+            <span className="org-focus-count">{listLoading ? "Updating…" : listError || focusCount === undefined ? "" :
+              `Showing ${focusCount.toLocaleString()} matching ${focusCount === 1 ? "file" : "files"}${focus === "duplicates" && !narrowed && focusList.data ? ` in ${focusList.data.groupCount.toLocaleString()} ${focusList.data.groupCount === 1 ? "group" : "groups"}` : ""}${grouped && narrowed && focusList.data?.next ? " among those loaded" : ""}`}</span>
+            <span className="flex-1"></span>
+            {focus === "duplicates" && <button type="button" className="btn sm ghost" onClick={() => go("duplicates")}>Open Duplicates</button>}
+            {focus === "organise" && <button type="button" className="btn sm ghost" onClick={() => go("categories")}>Organise by category…</button>}
+            <button type="button" className="btn sm" onClick={() => setScanFilter(null)}><X size={12} aria-hidden="true" /> Clear filter</button>
+          </div>}
           <div className="org-summary">
-            {total !== undefined && !error && <span>{loading ? "Updating…" : `${total.toLocaleString()} ${total === 1 ? "file" : "files"}`}</span>}
+            {!focusLabel && total !== undefined && !error && <span>{loading ? "Updating…" : `${total.toLocaleString()} ${total === 1 ? "file" : "files"}`}</span>}
             {activeFilters.map((filter) => <button type="button" key={filter.key} className="org-chip" onClick={filter.clear} aria-label={`Remove filter ${filter.label}`}>{filter.label} <X size={11} aria-hidden="true" /></button>)}
             {activeFilters.length > 1 && <button type="button" className="btn sm ghost" onClick={clearFilters}>Clear all</button>}
             <span className="flex-1"></span>
-            {!loading && items.length > 0 && <label className="org-select-all"><input type="checkbox" checked={items.every((file) => picked.has(file.id))}
-              ref={(input) => { if (input) input.indeterminate = items.some((file) => picked.has(file.id)) && !items.every((file) => picked.has(file.id)); }}
-              onChange={(e) => setPicked((previous) => { const next = new Map(previous); items.forEach((file) => { if (e.target.checked) next.set(file.id, file); else next.delete(file.id); }); return next; })} /> Select page</label>}
+            {!listLoading && visibleItems.length > 0 && <label className="org-select-all"><input type="checkbox" checked={visibleItems.every((file) => picked.has(file.id))}
+              ref={(input) => { if (input) input.indeterminate = visibleItems.some((file) => picked.has(file.id)) && !visibleItems.every((file) => picked.has(file.id)); }}
+              onChange={(e) => setPicked((previous) => { const next = new Map(previous); visibleItems.forEach((file) => { if (e.target.checked) next.set(file.id, file); else next.delete(file.id); }); return next; })} /> {grouped ? "Select shown" : "Select page"}</label>}
           </div>
           <PlanStatus flow={cleanup} runningLabel={cleanupAction === "archive" ? "Archiving" : "Cleaning up"} />
           <PlanCard flow={cleanup} />
-          {loading ? <div className={`file-grid file-grid-${viewSize} org-skeletons`} aria-label="Loading files" role="status">
+          {grouped && listError && <div className="banner err" role="alert">{listError.message} {listError.retryable !== false && <button className="btn sm" onClick={focusList.reload}>Try again</button>}</div>}
+          {listLoading ? <div className={`file-grid file-grid-${viewSize} org-skeletons`} aria-label="Loading files" role="status">
             {Array.from({ length: viewSize === "small" ? 8 : 10 }, (_, index) => <div key={index} className="file-card org-skeleton"><div className="file-preview" /><div className="file-card-body"><span /><span /></div></div>)}
-          </div> : error ? null : items.length === 0 ? (
+          </div> : listError ? null : visibleItems.length === 0 ? (
             <div className="org-empty">
               <Search size={22} strokeWidth={1.6} aria-hidden="true" />
-              {query || kind || activeFilters.length
+              {narrowed
                 ? <><b>No files match</b><p>Try a different name, type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
+                : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></>
+                : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" onClick={() => go("duplicates")}>Check for duplicates</button><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></span></>
+                : focus === "organise" ? <><b>Nothing to organise</b><p>Every file is already in its category folder.</p><button className="btn sm" onClick={() => setScanFilter(null)}>Show all files</button></>
                 : <><b>This folder has no files</b><p>Scan another folder to browse its files.</p></>}
             </div>
-          ) : (
-            <FileListView revision={scanId ?? ""} load={loadThumbnail} selector={false} items={items.map((file) => ({
-              file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
-                path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
-                thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
-              collapsePath: true,
-              selected: picked.has(file.id),
-              selectionDisabled: !!cleanup.operationId,
-              onSelect: (on: boolean) => setPicked((previous) => { const next = new Map(previous); if (on) next.set(file.id, file); else next.delete(file.id); return next; }),
-              actions: <><button className="btn sm" onClick={(event) => { infoButtonRef.current = event.currentTarget; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
-                <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button></>,
-            }))} />
-          )}
+          ) : grouped ? (
+            <div className="org-groups">
+              {focusGroups.map((group) => group.group ? <section key={group.id} className="org-group" aria-label={`${group.group.fileCount} identical copies of ${group.files[0]?.name ?? "a file"}`}>
+                <header className="org-group-head">
+                  <b>{group.group.fileCount.toLocaleString()} copies</b>
+                  <span>{fmt(group.group.sizeBytes)} each · {fmt(group.group.recoverableBytes)} reclaimable</span>
+                  <span className="org-group-reason" title={group.group.reason}>{group.group.reason}</span>
+                </header>
+                {fileList(group.files, (file) => file.id === group.group?.suggestedKeepId ? <span className="org-keep">Suggested to keep</span> : undefined)}
+              </section> : <div key={group.id}>{fileList(group.files, (file) => {
+                const to = focusList.data?.destinations.get(file.id);
+                return to ? <span className="org-dest" title={to}>→ {shortPath(to)}</span> : undefined;
+              })}</div>)}
+              {focusList.data?.next && <button type="button" className="btn sm org-more" disabled={focusList.loadingMore} onClick={focusList.more}>{focusList.loadingMore ? "Loading…" : focus === "duplicates" ? "Show more groups" : "Show more files"}</button>}
+            </div>
+          ) : fileList(items)}
           {picked.size > 0 && !cleanup.plan && <div className="org-selbar" role="region" aria-label="Selected files">
             <b>{picked.size.toLocaleString()} selected</b>
             <span className="muted small">{fmt([...picked.values()].reduce((sum, file) => sum + file.sizeBytes, 0))}</span>
@@ -411,13 +491,74 @@ export function LiveScan() {
               }}>Close</button>
             </div>
           </div>}
-          <div className="row mt-2">
+          {!grouped && <div className="row mt-2">
             <button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button>
             <span className="small muted">Page {cursors.length}</span>
             <button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button>
-          </div>
+          </div>}
         </>
       )}
     </>
   );
+}
+
+function shortPath(path: string) {
+  const separator = path.includes("\\") ? "\\" : "/";
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.length > 2 ? `…${separator}${parts.slice(-2).join(separator)}` : path;
+}
+
+interface FocusGroup { id: string; files: FileItem[]; group?: DuplicateGroup }
+interface FocusData { groups: FocusGroup[]; next?: string; planId?: string; files: number; groupCount: number; destinations: Map<string, string> }
+
+function actionFile(action: PlannedAction): FileItem {
+  return { id: action.fileId, name: action.name, path: action.from, location: [], sizeBytes: action.sizeBytes,
+    fileKind: inferFileKind(action.name), isPlaceholder: false, isSymlink: false };
+}
+
+function withActions(data: FocusData, actions: PlannedAction[], next?: string): FocusData {
+  const destinations = new Map(data.destinations);
+  actions.forEach((action) => { if (action.to) destinations.set(action.fileId, action.to); });
+  const files = [...(data.groups[0]?.files ?? []), ...actions.map(actionFile)];
+  return { ...data, groups: [{ id: "organise", files }], next, destinations };
+}
+
+/** Loads duplicate groups (`duplicates_list`) or the organise preview's moves (`categorize_preview` + `plan_actions`) page by page. */
+function useFocusFiles(focus: OrganizeFocus | undefined, scanId: string | undefined, revision: number) {
+  const [data, setData] = useState<FocusData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const request = useRef(0);
+  useEffect(() => {
+    const id = ++request.current;
+    setData(null);
+    setError(null);
+    setLoadingMore(false);
+    if (!scanId || (focus !== "duplicates" && focus !== "organise")) { setLoading(false); return; }
+    setLoading(true);
+    const load: Promise<FocusData> = focus === "duplicates"
+      ? api.duplicatesList({ scanId, limit: 50 }).then((page) => ({
+        groups: page.items.map((group) => ({ id: group.groupId, files: group.files, group })), next: page.nextCursor,
+        files: page.fileCount, groupCount: page.groupCount, destinations: new Map() }))
+      : api.categorizePreview({ scanId }).then((plan) => withActions({ groups: [], planId: plan.planId, files: plan.actionCount, groupCount: 1, destinations: new Map() }, plan.actions, plan.nextActionsCursor));
+    load.then((value) => { if (id === request.current) setData(value); })
+      .catch((e: unknown) => { if (id === request.current) setError(errorOf(e)); })
+      .finally(() => { if (id === request.current) setLoading(false); });
+  }, [focus, scanId, revision, attempt]);
+  const more = useCallback(() => {
+    if (!data?.next || !scanId || loadingMore) return;
+    const id = request.current;
+    setLoadingMore(true);
+    const load: Promise<FocusData> = focus === "duplicates"
+      ? api.duplicatesList({ scanId, cursor: data.next, limit: 50 }).then((page) => ({
+        ...data, groups: [...data.groups, ...page.items.map((group) => ({ id: group.groupId, files: group.files, group }))], next: page.nextCursor }))
+      : api.planActions({ planId: data.planId!, cursor: data.next, limit: 200 }).then((page) => withActions(data, page.items, page.nextCursor));
+    load.then((value) => { if (id === request.current) setData(value); })
+      .catch((e: unknown) => { if (id === request.current) setError(errorOf(e)); })
+      .finally(() => { if (id === request.current) setLoadingMore(false); });
+  }, [data, focus, scanId, loadingMore]);
+  const reload = useCallback(() => setAttempt((value) => value + 1), []);
+  return { data, loading, loadingMore, error, more, reload };
 }

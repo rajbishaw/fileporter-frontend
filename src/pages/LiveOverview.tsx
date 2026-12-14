@@ -100,7 +100,7 @@ const REVEAL_DURATION = 1700;
 /** Inverse of the reveal's ease-out (1 - (1 - t)^3): when the sweep reaches a given fraction of the bar. */
 const sweepTime = (fraction: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, fraction)));
 
-function StorageOverview({ overview, onCategories, onRefresh }: { overview: OverviewSummary; onCategories: () => void; onRefresh: () => Promise<void> }) {
+function StorageOverview({ overview, onCategories, onRefresh }: { overview: OverviewSummary; onCategories: (kind: FileKind) => void; onRefresh: () => Promise<void> }) {
   const scan = overview.latestScan!;
   const panel = useRef<HTMLElement>(null);
   const [phase, setPhase] = useState<"idle" | "reveal" | "done">(() => revealedScans.has(scan.scanId) || reducedMotion() ? "done" : "idle");
@@ -216,7 +216,7 @@ function StorageOverview({ overview, onCategories, onRefresh }: { overview: Over
     </div>
     <ul className="ov-legend">
       {segments.map((c) => <li key={c.kind} style={counting ? { animationDelay: `${Math.round(c.delay)}ms` } : undefined}>
-        <button type="button" onClick={onCategories} onMouseEnter={() => setHover(c.kind)} onMouseLeave={() => setHover(null)}>
+        <button type="button" title={`Show ${CATEGORY_LABELS[c.kind].toLowerCase()} in Scan & Organize`} onClick={() => onCategories(c.kind)} onMouseEnter={() => setHover(c.kind)} onMouseLeave={() => setHover(null)}>
           <span className="ov-swatch" style={{ background: KIND_COLORS[c.kind] }} />
           {CATEGORY_LABELS[c.kind]} <b>{fmt(c.totalBytes)}</b> <span className="muted">{c.fileCount.toLocaleString()}</span>
         </button>
@@ -328,7 +328,7 @@ export function LiveOverview() {
           <button className="btn pri" onClick={() => go("scan")}>Scan a folder</button>
         </section>
       ) : (
-        <StorageOverview overview={o!} onCategories={() => go("categories")} onRefresh={refreshStorage} />
+        <StorageOverview overview={o!} onCategories={(kind) => go("scan", { kind })} onRefresh={refreshStorage} />
       )}
 
       {scan && <section aria-labelledby="ov-insights-title">
@@ -336,18 +336,18 @@ export function LiveOverview() {
         <div className="ov-insights">
           <Insight icon={Copy} tone="warn" title="Duplicate files" value={dup ? <Count value={dup.fileCount} /> : "Not checked"}
             detail={dup ? (dup.groupCount ? `${dup.groupCount.toLocaleString()} groups · ${fmt(dup.recoverableBytes)} reclaimable` : "No duplicates found") : "Run a check to find identical copies."}
-            action={dup ? "Review" : "Check now"} onAction={() => go("duplicates")} />
+            action={dup ? "Review" : "Check now"} onAction={() => dup?.fileCount ? go("scan", { focus: "duplicates" }) : go("duplicates")} />
           <Insight icon={FileStack} tone="err" title="Large files" loading={suggestions.loading}
             value={large ? <Count value={large.count} /> : "—"}
             detail={large ? `${fmt(large.bytes)} in files over the large-file size` : suggestions.error ? "Couldn’t load large files." : "Available after a scan."}
-            action="Review" onAction={() => go("scan")} />
+            action="Review" onAction={() => go("scan", { focus: "large" })} />
           <Insight icon={Sparkles} tone="ok" title="Potential savings" loading={suggestions.loading}
             value={<Count value={savings} format={fmt} />}
             detail="Duplicates plus large files you could remove or archive." action="See suggestions" onAction={() => go("categories")} />
           <Insight icon={FolderInput} tone="info" title="Files to organise" loading={organisable.loading}
             value={organisable.data !== undefined ? <Count value={organisable.data} /> : "—"}
             detail={organisable.error ? "Couldn’t prepare a preview." : organisable.data ? "Could be sorted into category folders." : "Everything is already in place."}
-            action="Organise" onAction={() => go("categories")} />
+            action="Review" onAction={() => go("scan", { focus: "organise" })} />
         </div>
       </section>}
 
@@ -372,10 +372,10 @@ export function LiveOverview() {
             {([
               [FolderInput, "Organise files", "Sort by type or date", "categories"],
               [Copy, "Find duplicates", "Free up space safely", "duplicates"],
-              [FileStack, "Review large files", "Biggest files first", "scan"],
+              [FileStack, "Review large files", "Biggest files first", "scan", { focus: "large" }],
               [Send, "Share files", "Send to a nearby computer", "send"],
-            ] as const).map(([Icon, label, hint, page]) => (
-              <button key={label} type="button" className="ov-action" onClick={() => go(page)}>
+            ] as const).map(([Icon, label, hint, page, filter]) => (
+              <button key={label} type="button" className="ov-action" onClick={() => go(page, filter)}>
                 <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
                 <span><b>{label}</b><small>{hint}</small></span>
               </button>

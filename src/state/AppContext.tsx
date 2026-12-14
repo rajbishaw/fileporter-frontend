@@ -13,6 +13,7 @@ import { formatPath } from "../lib/format";
 import { loadPreviewSettings } from "../lib/settingsPrefs";
 import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
 import { loadViewMode, type ViewMode } from "../lib/viewMode";
+import { locationSearch, parseLocation, sameScanFilter, type ScanFilter } from "../lib/navigation";
 import type {
   Device,
   FileItem,
@@ -38,7 +39,7 @@ export interface SettingsGuard {
   discard: () => void;
 }
 
-type NavigationIntent = { page: PageKey; shortcut?: AppShortcut };
+type NavigationIntent = { page: PageKey; shortcut?: AppShortcut; filter?: ScanFilter | null; fromHistory?: boolean };
 
 export interface AppState {
   backend: { ping: PingResponse; capabilities: Capabilities } | null;
@@ -57,6 +58,8 @@ export interface AppState {
   page: PageKey;
   /** Bumped on every navigation so the content pane can reset scroll and focus. */
   navTick: number;
+  /** Context Scan & Organize was opened with (e.g. Large files from Overview); null is All files. */
+  scanFilter: ScanFilter | null;
   pathMode: PathMode;
   theme: ThemeId;
   mode: ViewMode;
@@ -97,6 +100,8 @@ function initialPathMode(): PathMode {
   }
 }
 
+const startLocation = typeof window === "undefined" ? null : parseLocation(window.location.search);
+
 const initialState: AppState = {
   backend: null,
   backendError: null,
@@ -104,8 +109,9 @@ const initialState: AppState = {
   liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0 },
   plat: "mac",
   platformManuallySelected: false,
-  page: "overview",
+  page: startLocation?.page ?? "overview",
   navTick: 0,
+  scanFilter: startLocation?.filter ?? null,
   pathMode: initialPathMode(),
   theme: loadTheme(),
   mode: loadViewMode(),
@@ -160,7 +166,9 @@ export interface ToastItem {
 interface AppContextValue {
   state: AppState;
   update: (recipe: (draft: Draft<AppState>) => void) => void;
-  go: (page: PageKey) => void;
+  go: (page: PageKey, filter?: ScanFilter | null) => void;
+  /** Changes the Scan & Organize context in place (e.g. Clear filter) and keeps the URL in step. */
+  setScanFilter: (filter: ScanFilter | null) => void;
   setPreviewState: (page: PageKey, key: string) => void;
   pathOf: (dir: string[], name: string) => string;
   modal: ModalSpec | null;
@@ -211,8 +219,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const commitNavigation = useCallback((intent: NavigationIntent) => {
     const shortcut = intent.shortcut;
     const id = shortcut ? ++shortcutId.current : undefined;
+    const filter = intent.page === "scan" ? intent.filter ?? null : null;
+    if (!intent.fromHistory) {
+      const search = locationSearch(intent.page, filter);
+      if (window.location.search !== search) window.history.pushState(null, "", search);
+    }
     update((s) => {
       s.page = intent.page;
+      s.scanFilter = filter;
       s.navTick++;
       if (shortcut && id !== undefined) {
         delete s.states[intent.page];
@@ -232,7 +246,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [commitNavigation]);
 
-  const go = useCallback((page: PageKey) => requestNavigation({ page }), [requestNavigation]);
+  const go = useCallback((page: PageKey, filter?: ScanFilter | null) => requestNavigation({ page, filter }), [requestNavigation]);
+  const setScanFilter = useCallback((filter: ScanFilter | null) => {
+    if (stateRef.current.page !== "scan" || sameScanFilter(stateRef.current.scanFilter, filter)) return;
+    window.history.replaceState(null, "", locationSearch("scan", filter));
+    update((s) => { s.scanFilter = filter; });
+  }, [update]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const target = parseLocation(window.location.search) ?? { page: "overview" as PageKey, filter: null };
+      const current = stateRef.current;
+      if (target.page === current.page && sameScanFilter(target.filter, current.scanFilter)) return;
+      const blocked = leaveBusyRef.current || pendingNavigationRef.current ||
+        (current.page === "settings" && target.page !== "settings" && settingsGuard.current?.dirty);
+      if (blocked) {
+        // Keep the address on the page still shown; the unsaved-settings prompt decides whether to leave.
+        window.history.pushState(null, "", locationSearch(current.page, current.scanFilter));
+        requestNavigation({ page: target.page, filter: target.filter });
+      } else {
+        commitNavigation({ page: target.page, filter: target.filter, fromHistory: true });
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [commitNavigation, requestNavigation]);
   const requestShortcut = useCallback((action: AppShortcut) => {
     requestNavigation({ page: action === "undoLatest" ? "history" : "scan", shortcut: action });
   }, [requestNavigation]);
@@ -332,6 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       update,
       go,
+      setScanFilter,
       setPreviewState,
       pathOf,
       modal: modalState?.spec ?? null,
@@ -352,7 +391,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       leaveError,
       resolveSettingsNavigation,
     }),
-    [state, update, go, setPreviewState, pathOf, modalState, openModal, closeModal, toasts, toast, dismissToast, live, requestShortcut, consumeShortcut, setSettingsGuard, pendingNavigation, leaveBusy, settingsBusy, leaveError, resolveSettingsNavigation],
+    [state, update, go, setScanFilter, setPreviewState, pathOf, modalState, openModal, closeModal, toasts, toast, dismissToast, live, requestShortcut, consumeShortcut, setSettingsGuard, pendingNavigation, leaveBusy, settingsBusy, leaveError, resolveSettingsNavigation],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
