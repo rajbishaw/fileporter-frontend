@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Lightbulb, X } from "lucide-react";
 import type { BrowseFile } from "../lib/categoryFiles";
@@ -8,7 +8,7 @@ import { FilePreview, FileViewSelector, useFileViewSize } from "./FileVisuals";
 
 type Tab = "all" | AssistantCategory;
 const TABS: { id: Tab; label: string }[] = [
-  { id: "all", label: "All" }, { id: "organize", label: "Organize" },
+  { id: "all", label: "All Categories" }, { id: "organize", label: "Organize" },
   { id: "duplicates", label: "Duplicates" }, { id: "large", label: "Large Files" },
   { id: "temporary", label: "Temporary" }, { id: "old", label: "Old Files" },
 ];
@@ -20,8 +20,11 @@ export interface SuggestionView extends Suggestion {
   location: string;
 }
 
-function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, onReveal, managerLabel }: {
+const CATEGORY_LABELS = Object.fromEntries(TABS.map((tab) => [tab.id, tab.label])) as Record<Tab, string>;
+
+function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, onReveal, managerLabel, showCategory }: {
   item: SuggestionView;
+  showCategory: boolean;
   selected: boolean;
   disabled: boolean;
   load: (id: string) => Promise<string | null>;
@@ -40,6 +43,7 @@ function SuggestionRow({ item, selected, disabled, load, onSelect, onDismiss, on
             onChange={(event) => onSelect(event.target.checked)} />
           <strong title={item.name}>{item.name}</strong>
         </label>
+        {showCategory && <span className={`suggestion-category-chip cat-${item.category}`}>{CATEGORY_LABELS[item.category]}</span>}
         <button type="button" className="suggestion-review-toggle" aria-expanded={expanded}
           aria-label={`Review ${item.name}`} onClick={() => setExpanded(!expanded)}>Review</button>
       </div>
@@ -104,7 +108,7 @@ export function SuggestionsSummary({ count, bytes }: { count: number; bytes: num
   </div>;
 }
 
-export function SuggestionsList({ suggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel, counts, emptyDuplicates, footer }: {
+export function SuggestionsList({ suggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel, counts, emptyDuplicates, footer, initialCategory = "organize" }: {
   suggestions: SuggestionView[];
   selected: ReadonlySet<string>;
   onSelect: (ids: string[], checked: boolean) => void;
@@ -115,38 +119,31 @@ export function SuggestionsList({ suggestions, selected, onSelect, disabled = fa
   managerLabel?: string;
   /** Totals across every page, from the backend; falls back to the loaded items. */
   counts?: Partial<Record<Tab, number>>;
+  /** Category shown when the popup opens; defaults to file moves. */
+  initialCategory?: Tab;
   emptyDuplicates?: ReactNode;
   footer?: ReactNode;
 }) {
-  const [tab, setTab] = useState<Tab>("all");
+  const [tab, setTab] = useState<Tab>(initialCategory);
   const [destination, setDestination] = useState("");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [size, setSize] = useFileViewSize();
-  const id = useId();
   const inTab = suggestions.filter((item) => tab === "all" || item.category === tab);
   const destinations = [...new Set(inTab.filter((item) => item.category === "organize").map((item) => item.destination))];
   const filtered = tab === "organize" && destination ? inTab.filter((item) => item.destination === destination) : inTab;
   const selectable = filtered.filter((item) => !item.disabled);
   const allSelected = selectable.length > 0 && selectable.every((item) => selected.has(item.id));
   const activate = (next: Tab) => { setTab(next); setDestination(""); setVisible(PAGE_SIZE); };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = TABS.findIndex((item) => item.id === tab);
-    const next = event.key === "ArrowRight" ? (index + 1) % TABS.length
-      : event.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length
-      : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    activate(TABS[next].id);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  };
+  const count = (id: Tab) => counts?.[id] ?? (id === "all" ? suggestions.length : suggestions.filter((suggestion) => suggestion.category === id).length);
   return <>
-    <div className="suggestions-tabs" role="tablist" aria-label="Suggestion categories" onKeyDown={onKeyDown}>
-      {TABS.map((item) => <button key={item.id} type="button" role="tab" id={`${id}-${item.id}`} aria-controls={`${id}-panel`}
-        aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} className={tab === item.id ? "active" : ""}
-        onClick={() => activate(item.id)}>{item.label} <span>{counts?.[item.id] ?? (item.id === "all" ? suggestions.length : suggestions.filter((suggestion) => suggestion.category === item.id).length)}</span></button>)}
-    </div>
-    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
+    <div>
       <div className="suggestions-controls">
+        <label className="suggestions-category">
+          <span className="sr">Suggestion category</span>
+          <select aria-label="Suggestion category" value={tab} onChange={(event) => activate(event.target.value as Tab)}>
+            {TABS.map((item) => <option key={item.id} value={item.id}>{item.label} ({count(item.id).toLocaleString()})</option>)}
+          </select>
+        </label>
         <label className="suggestion-select-all"><input type="checkbox" checked={allSelected} disabled={disabled || !selectable.length}
           onChange={(event) => onSelect(selectable.map((item) => item.id), event.target.checked)} /> Select all{tab !== "all" ? " in this category" : ""}</label>
         {tab === "organize" && destinations.length > 1 && <select aria-label="Filter by destination" value={destination}
@@ -155,14 +152,14 @@ export function SuggestionsList({ suggestions, selected, onSelect, disabled = fa
         </select>}
         <details className="suggestions-view-options"><summary>View options</summary><FileViewSelector size={size} onChange={setSize} /></details>
       </div>
-      {filtered.length ? <div className={`suggestions-list file-grid file-grid-${size}`}>
+      {filtered.length ? <div key={tab} className={`suggestions-list suggestions-fade file-grid file-grid-${size}`}>
         {filtered.slice(0, visible).map((item) => <SuggestionRow key={item.id} item={item}
-          selected={selected.has(item.id)} disabled={disabled} load={load}
+          selected={selected.has(item.id)} disabled={disabled} load={load} showCategory={tab === "all"}
           onSelect={(checked) => onSelect([item.id], checked)}
           onDismiss={onDismiss ? () => onDismiss(item.id) : undefined}
           onReveal={onReveal ? () => onReveal(item.id) : undefined} managerLabel={managerLabel} />)}
         {visible < filtered.length && <button type="button" className="btn sm suggestions-show-more" onClick={() => setVisible((previous) => previous + PAGE_SIZE)}>Show more</button>}
-      </div> : <div className="suggestions-empty">{tab === "duplicates" && emptyDuplicates ? emptyDuplicates : <p>No suggestions in this category.</p>}</div>}
+      </div> : <div key={tab} className="suggestions-empty suggestions-fade">{tab === "duplicates" && emptyDuplicates ? emptyDuplicates : <p>No suggestions in this category.</p>}</div>}
       {footer}
     </div>
   </>;
