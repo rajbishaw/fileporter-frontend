@@ -63,6 +63,7 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   const [folderId, setFolderId] = useState(action && action.type !== "rename" ? action.destFolderId : scanFolderId ?? usable[0]?.id ?? "");
   const [dest, setDest] = useState(action && action.type !== "rename" ? action.destination.join(" / ") : "");
   const [useExisting, setUseExisting] = useState(usesExistingFolder(rule?.id));
+  const destName = dest.split(/\s*[/›\\]\s*/).filter(Boolean).pop() ?? "";
   const [pattern, setPattern] = useState(action?.type === "rename" ? action.pattern : "{date} {name}");
   const [match, setMatch] = useState<RuleMatch>(rule?.match ?? "all");
   const [triggerType, setTriggerType] = useState<RuleTrigger["type"]>(rule?.trigger.type ?? "manual");
@@ -105,11 +106,18 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
       <div className="fld"><label htmlFor="rule-act">Then…</label><select id="rule-act" value={act} onChange={(e) => setAct(e.target.value as RuleAction["type"])}><option value="move">Move to</option><option value="copy">Copy to</option><option value="rename">Rename using pattern</option></select></div>
       {act !== "rename"
         ? <div className="fld"><label htmlFor="rule-folder">Destination</label><div className="row">
-            <select id="rule-folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>{usable.length ? usable.map((f) => <option key={f.id} value={f.id}>{f.displayName}</option>) : <option value="">Add a folder in Settings first</option>}</select>
-            <input type="text" aria-label="Subfolders" value={dest} placeholder="Finance / Receipts" onChange={(e) => setDest(e.target.value)} />
-          </div><p className="small muted">A granted folder, then subfolders inside it (created when needed).</p>
-          {dest.trim() && <label className="row mt-2"><input type="checkbox" checked={useExisting} onChange={(e) => setUseExisting(e.target.checked)} /> If “{dest.split(/\s*[/›\\]\s*/).filter(Boolean).pop()}” already exists there, move the files into it</label>}
-          {dest.trim() && <p className="field-hint">{useExisting ? "Files go into the existing folder." : "A new folder is created each time the rule runs, e.g. “" + (dest.split(/\s*[/›\\]\s*/).filter(Boolean).pop() ?? "") + " (2)”, and the files are moved into it."}</p>}</div>
+            <select id="rule-folder" aria-label="Destination folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>{usable.length ? usable.map((f) => <option key={f.id} value={f.id}>{f.displayName}</option>) : <option value="">Add a folder in Settings first</option>}</select>
+            <span className="muted">›</span>
+            <input type="text" className="flex-1 min-w-[220px]" aria-label="Folder to move files into" value={dest} placeholder="Folder name, e.g. T or Finance / Receipts" onChange={(e) => setDest(e.target.value)} />
+            <label className="row small rule-existing" title="What happens when this folder is already there">
+              <input type="checkbox" checked={useExisting} disabled={!destName} onChange={(e) => setUseExisting(e.target.checked)} /> Use existing folder if it’s already there
+            </label>
+          </div>
+          <p className="field-hint">{!destName
+            ? "Type a folder name to move files into a folder inside the destination."
+            : useExisting
+              ? `If “${destName}” already exists, files are moved into it; otherwise it’s created.`
+              : `A new folder is created each time the rule runs (“${destName}”, or “${destName} (2)” if that name is taken), and the files are moved into it.`}</p></div>
         : <div className="fld"><label htmlFor="rule-pattern">Pattern</label><input id="rule-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} /><p className="small muted">Use {"{name}"}, {"{ext}"}, {"{date}"} (yyyy-mm-dd) and {"{n}"} (1, 2, 3…). The extension is kept if you leave out {"{ext}"}.</p></div>}
       <div className="fld"><label htmlFor="rule-trigger">Run</label><div className="row">
         <select id="rule-trigger" value={triggerType} onChange={(e) => setTriggerType(e.target.value as RuleTrigger["type"])}><option value="manual">Only when I preview it</option><option value="onChange">When files change</option><option value="daily">Every day at</option></select>

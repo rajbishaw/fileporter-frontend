@@ -518,3 +518,4 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 @media (prefers-reduced-motion:reduce){.sidewrap,.sidewrap *{transition:none!important}.app-shell,.stage,.window,.topbar,.chrome-slot,.category-card,.file-card{transition:none!important}.page-transition,.category-browser,.bar.indeterminate>i{animation:none}}
 }
 .field-hint{display:block;margin-top:4px;font-size:11px;line-height:1.35;color:var(--ink2)}
+.rule-existing{flex:none;gap:6px;white-space:nowrap;color:var(--ink)}
