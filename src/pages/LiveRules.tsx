@@ -117,7 +117,8 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
             ? "Type a folder name to move files into a folder inside the destination."
             : useExisting
               ? `If “${destName}” already exists, files are moved into it; otherwise it’s created.`
-              : `A new folder is created each time the rule runs (“${destName}”, or “${destName} (2)” if that name is taken), and the files are moved into it.`}</p></div>
+              : `A new folder is created each time the rule runs (“${destName}”, or “${destName} (2)” if that name is taken), and the files are moved into it.`}</p>
+          {destName && !useExisting && triggerType !== "manual" && <p className="field-hint">Automatic runs (when files change or daily) still use the existing folder until the backend supports this option. Use “Run on all folders” to create a new one.</p>}</div>
         : <div className="fld"><label htmlFor="rule-pattern">Pattern</label><input id="rule-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} /><p className="small muted">Use {"{name}"}, {"{ext}"}, {"{date}"} (yyyy-mm-dd) and {"{n}"} (1, 2, 3…). The extension is kept if you leave out {"{ext}"}.</p></div>}
       <div className="fld"><label htmlFor="rule-trigger">Run</label><div className="row">
         <select id="rule-trigger" value={triggerType} onChange={(e) => setTriggerType(e.target.value as RuleTrigger["type"])}><option value="manual">Only when I preview it</option><option value="onChange">When files change</option><option value="daily">Every day at</option></select>
@@ -273,7 +274,9 @@ export function LiveRules() {
         setRunStatus("Checking the destination folder…");
         const parent = action.destination.slice(0, -1);
         const base = action.destination[action.destination.length - 1];
-        const existing = subfolderNames(await scanLocations(await scanOnce(action.destFolderId)), parent);
+        // Include hidden files so a folder holding only hidden files still counts as existing.
+        const destination = await scanFolder(action.destFolderId, true);
+        const existing = subfolderNames(await scanLocations(destination.scanId), parent);
         const name = uniqueFolderName(base, existing);
         if (name !== base) {
           // The backend always reuses an existing folder, so preview a hidden copy of the rule that targets the new name.
@@ -282,7 +285,9 @@ export function LiveRules() {
           ruleId = saved.id!;
           temp = true;
           setHidden((previous) => new Set(previous).add(ruleId));
-          note = `“${base}” already exists, so files go into a new folder “${name}”.`;
+          note = `“${base}” already exists, so a new folder “${name}” is created for these files.`;
+        } else {
+          note = `A new folder “${base}” is created for these files.`;
         }
       }
       setRun({ rule, ruleId, temp, folders: granted, index: 0, results: note ? [note] : [] });

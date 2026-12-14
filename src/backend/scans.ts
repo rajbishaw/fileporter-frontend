@@ -20,9 +20,9 @@ function waitForScan(operationId: string): Promise<ScanSummary> {
 }
 
 /** Scans a granted folder and resolves with its summary; joins a scan that is already running. */
-export async function scanFolder(folderId: string): Promise<ScanSummary> {
+export async function scanFolder(folderId: string, includeHidden = false): Promise<ScanSummary> {
   try {
-    const { operationId } = await api.filesScan({ folderId, includeHidden: false });
+    const { operationId } = await api.filesScan({ folderId, includeHidden });
     return await waitForScan(operationId);
   } catch (e) {
     const error = toAppError(e);
