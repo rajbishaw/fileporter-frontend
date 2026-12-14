@@ -441,7 +441,7 @@ export function LiveCategories() {
           }} /></div>
         {reviewSelected && !confirming && hasCommand(state.backend?.ping, "cleanup_preview") && <div className="card">
           <b>Clean up {cleanupFileIds.length} selected {cleanupFileIds.length === 1 ? "file" : "files"}</b>
-          {chosen.length > 0 && <p className="small muted">File moves and clean-ups are applied separately. Clear one kind of selection to continue with the other.</p>}
+          {chosen.length > 0 && <p className="small muted">Organise moves are applied separately. Finish this clean-up, or untick these files, to apply the moves.</p>}
           <div className="row mt-2">
             <select aria-label="Clean-up action" value={cleanupAction} disabled={cleanupFlow.busy || !!cleanupFlow.operationId} onChange={(e) => { setCleanupAction(e.target.value as CleanupAction); cleanupFlow.setPlan(null); }}>
               <option value="trash">Move to {trashLabel}</option>
@@ -453,7 +453,7 @@ export function LiveCategories() {
               {folders.filter((folder) => folder.available).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
             </select>}
             {cleanupAction === "archive" && <input type="text" aria-label="Archive name" placeholder="Old reports" value={archiveName} onChange={(e) => { setArchiveName(e.target.value); cleanupFlow.setPlan(null); }} />}
-            <button className="btn pri" disabled={!!chosen.length || cleanupFlow.busy || !!cleanupFlow.operationId || (cleanupAction === "archive" && !archiveName.trim())} onClick={previewCleanup}>Preview clean-up…</button>
+            <button className="btn pri" disabled={cleanupFlow.busy || !!cleanupFlow.operationId || (cleanupAction === "archive" && !archiveName.trim())} onClick={previewCleanup}>Preview clean-up…</button>
           </div>
           {cleanupFlow.error?.code === "E_INVALID_INPUT" && errorDetail(cleanupFlow.error, "groupId") && <div className="banner warn mt-2">Keep at least one copy of each duplicate. Deselect one of the copies.</div>}
           {cleanupFlow.error?.code === "E_INVALID_INPUT" && errorDetail(cleanupFlow.error, "field") === "archiveName" && <div className="banner warn mt-2">Choose a different archive name.</div>}
