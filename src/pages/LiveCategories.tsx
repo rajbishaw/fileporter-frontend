@@ -47,6 +47,7 @@ export function LiveCategories() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const selectionScan = useRef<string | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [suggestionKind, setSuggestionKind] = useState<FileKind | "">("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -68,6 +69,15 @@ export function LiveCategories() {
   const [result, setResult] = useState<OpCompleted | null>(null);
   const notifiedError = useRef<AppError | null>(null);
   const [assist, setAssist] = useState<SuggestionsPage | null>(null);
+  // Each time the popup opens, start on the category the user is looking at.
+  useEffect(() => {
+    if (suggestionsOpen) setSuggestionKind(previewKind || state.liveCategory || "");
+  }, [suggestionsOpen]);
+  const changeSuggestionKind = (next: FileKind | "") => {
+    setSuggestionKind(next);
+    // The organise preview is limited to the toolbar's category; widen it so moves for the new choice exist.
+    if (previewKind && previewKind !== next) { setPreviewKind(""); setPlan(null); }
+  };
   const [assistLoading, setAssistLoading] = useState(false);
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [cleanupAction, setCleanupAction] = useState<CleanupAction>("trash");
@@ -427,6 +437,8 @@ export function LiveCategories() {
           onReveal={(id) => { api.filesReveal({ id }).catch((e: unknown) => setError(toAppError(e))); }}
           onDismiss={(item) => { void dismiss(item); }}
           counts={counts}
+          fileKind={suggestionKind}
+          onFileKindChange={changeSuggestionKind}
           emptyDuplicates={assist && !assist.duplicatesChecked
             ? <p>Duplicates haven’t been checked for this scan. <button className="btn sm" disabled={checkingDuplicates} onClick={() => { void checkDuplicates(); }}>{checkingDuplicates ? "Checking…" : "Check for duplicates"}</button></p>
             : undefined}
