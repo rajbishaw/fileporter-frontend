@@ -143,6 +143,9 @@ function Shell() {
     if (!el || state.navTick === 0) return;
     el.scrollTop = 0;
     el.focus({ preventScroll: true });
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
   }, [state.navTick]);
 
   useEffect(() => {

@@ -54,7 +54,7 @@ export function UpdateBanner() {
       setInstalling(false);
     }
   };
-  return <div className="banner info" role="status">
+  return <div className="banner info update-banner" role="status">
     <div className="flex-1"><b>FilePorter {update.version} is available</b> (you have {update.currentVersion}).{update.notes && <div className="small muted">{update.notes}</div>}</div>
     <button className="btn sm pri" disabled={installing} onClick={() => { void install(); }}>{installing ? "Updating…" : "Restart to update"}</button>
     <button className="btn sm" disabled={installing} onClick={() => setUpdate(null)}>Later</button>

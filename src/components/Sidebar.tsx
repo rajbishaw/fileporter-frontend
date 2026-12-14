@@ -1,6 +1,7 @@
 import { isProductionApp } from "../backend/build";
-import { Fragment, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Fragment, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Lock, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import logo from "../assets/logo.png";
 import { SHOW_FUTURE } from "../config";
 import { isDesktop } from "../backend/call";
@@ -23,6 +24,22 @@ export function Sidebar() {
   // Live size while dragging; committed to app state (and storage) on release to avoid app-wide re-renders.
   const [drag, setDrag] = useState<SidebarPrefs | null>(null);
   const { collapsed, width } = drag ?? state.sidebar;
+  const navRef = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
+
+  // Slide the accent bar to the active item whenever the page or sidebar size changes.
+  useLayoutEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>(".nav.on");
+    setIndicator(active ? { top: active.offsetTop, height: active.offsetHeight } : null);
+  }, [state.page, collapsed, width]);
+
+  const showTip = (text: string) => (event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    if (!collapsed) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setTip({ text, top: rect.top + rect.height / 2, left: rect.right + 10 });
+  };
+  const hideTip = () => setTip(null);
 
   const setSidebar = (next: SidebarPrefs) =>
     update((s) => {
@@ -84,11 +101,12 @@ export function Sidebar() {
       className={cx("sidewrap", collapsed && "collapsed", drag && "dragging")}
       style={{ width: collapsed ? SIDEBAR.collapsed : width }}
     >
-      <nav className="side" id="sidebar-nav" aria-label="Main navigation">
+      <nav className="side" id="sidebar-nav" aria-label="Main navigation" ref={navRef} onScroll={hideTip}>
         <div className="brand">
           <img className="logo" src={logo} alt="" />
-          <span className="bt">FilePorter <span className="brand-version">0.0.1</span></span>
+          <span className="bt"><span className="brand-name">FilePorter</span><span className="brand-version">{state.backend?.ping.appVersion ?? "0.0.1"}</span></span>
         </div>
+        {indicator && <span className="nav-indicator" aria-hidden="true" style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }} />}
         {NAV.filter((group) => !(group.future && isProductionApp())).map(({ icon: GroupIcon, ...s }) => (
           <Fragment key={s.g}>
             <div className="grp">
@@ -96,26 +114,32 @@ export function Sidebar() {
                 <GroupIcon {...HEADING_ICON} />
                 {s.g}
               </span>
-              {s.future && <span className="chip future text-[9.5px]">Future</span>}
+              {s.future && <span className="grp-badge">Soon</span>}
             </div>
             {s.items.map(([k, Icon, label]) => {
               const c = count(k);
               const on = state.page === k;
               const locked = s.future && !SHOW_FUTURE;
-              const tip = [collapsed && label, locked && "Future release"].filter(Boolean).join(" · ");
+              const tipText = locked ? `${label} · coming in a future release` : label;
               return (
                 <button
                   key={k}
                   className={cx("nav", on && "on", locked && "fut")}
-                  title={tip || undefined}
+                  title={!collapsed && locked ? "Coming in a future release" : undefined}
+                  aria-label={collapsed ? tipText : undefined}
                   aria-current={on ? "page" : undefined}
                   onClick={() => go(k)}
+                  onMouseEnter={showTip(tipText)}
+                  onMouseLeave={hideTip}
+                  onFocus={showTip(tipText)}
+                  onBlur={hideTip}
                 >
                   <span className="ic">
                     <Icon {...ICON} />
                   </span>
                   <span className="lbl">{label}</span>
                   {c !== "" && <span className={cx("cnt", k === "transfers" && "alert")}>{c}</span>}
+                  {locked && <Lock className="nav-lock" size={12} strokeWidth={2} aria-hidden="true" />}
                 </button>
               );
             })}
@@ -128,8 +152,12 @@ export function Sidebar() {
           className="nav sidetoggle"
           aria-controls="sidebar-nav"
           aria-expanded={!collapsed}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setSidebar({ collapsed: !collapsed, width })}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => { hideTip(); setSidebar({ collapsed: !collapsed, width }); }}
+          onMouseEnter={showTip("Expand sidebar")}
+          onMouseLeave={hideTip}
+          onFocus={showTip("Expand sidebar")}
+          onBlur={hideTip}
         >
           <span className="ic">{collapsed ? <PanelLeftOpen {...ICON} /> : <PanelLeftClose {...ICON} />}</span>
           <span className="lbl">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
@@ -151,6 +179,7 @@ export function Sidebar() {
         onKeyDown={resizeWithKeys}
         onDoubleClick={() => setSidebar({ collapsed: false, width: SIDEBAR.defaultWidth })}
       />
+      {tip && createPortal(<div className="side-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>{tip.text}</div>, document.body)}
     </div>
   );
 }
