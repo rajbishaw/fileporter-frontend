@@ -13,12 +13,14 @@ export function useUpdateCheck() {
   const supported = hasCommand(state.backend?.ping, "app_update_check");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const check = useCallback(async () => {
     if (!supported) return null;
     try {
       const next = await api.appUpdateCheck();
       setUpdate(next);
       setError(null);
+      setLastChecked(new Date());
       return next;
     } catch (e) {
       setError(toAppError(e).code === "E_INTERNAL" ? "Couldn't check for updates. Check your internet connection." : toAppError(e).message);
@@ -31,7 +33,7 @@ export function useUpdateCheck() {
     const timer = window.setInterval(() => { void check(); }, DAY);
     return () => window.clearInterval(timer);
   }, [supported, check]);
-  return { supported, update, error, check, setUpdate };
+  return { supported, update, error, check, setUpdate, lastChecked };
 }
 
 export function UpdateBanner() {

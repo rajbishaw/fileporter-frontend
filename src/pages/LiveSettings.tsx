@@ -31,7 +31,7 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "duplicates", label: "Duplicates", hint: "Default action, exclusions" },
   { id: "sharing", label: "Sharing", hint: "Name, visibility, transfers" },
   { id: "folders", label: "Folder access", hint: "Folders FilePorter can use" },
-  { id: "about", label: "About & updates", hint: "Version, shortcuts" },
+  { id: "about", label: "About & updates", hint: "Version, updates, system" },
 ];
 
 function SettingRow({ title, hint, htmlFor, children }: { title: string; hint?: ReactNode; htmlFor?: string; children: ReactNode }) {
@@ -295,31 +295,75 @@ export function LiveSettings() {
       </div>
       <button className="btn sm pri mt-3" disabled={busy} onClick={() => { void grant(); }}>＋ Add a folder…</button>
     </>,
-    about: <>
-      <SettingRow title="Version" hint={state.backend ? undefined : state.backendError ?? "Connecting…"}>
-        <b>{state.backend?.ping.appVersion ?? "—"}</b>
-      </SettingRow>
-      <SettingRow title="Updates" hint={updates.update ? `FilePorter ${updates.update.version} is ready to install.${updates.update.notes ? ` ${updates.update.notes}` : ""}`
-        : updates.error ?? updateNote ?? (import.meta.env.DEV ? "Development builds don’t update themselves; installed releases check daily." : "FilePorter checks for updates every day.")}>
-        {!updates.supported ? <span className="small muted">Not available in this version</span>
-          : updates.update ? <button className="btn sm pri" disabled={installing} onClick={() => { void installUpdate(); }}>{installing ? "Updating…" : "Restart to update"}</button>
-          : <button className="btn sm" disabled={checkingUpdate} onClick={() => { void checkUpdates(); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>}
-      </SettingRow>
-      <SettingRow title="Keyboard shortcuts">
+    about: (() => {
+      const backend = state.backend;
+      const caps = backend?.capabilities;
+      const ping = backend?.ping;
+      const contractOk = ping?.contractVersion === BACKEND_CONTRACT_VERSION;
+      const yes = (on?: boolean) => <span className={`chip ${on ? "ok" : "mute"}`}>{on ? "Yes" : "No"}</span>;
+      const diagnostics = {
+        app: ping?.appVersion, build: import.meta.env.DEV ? "development" : "release", frontendContract: BACKEND_CONTRACT_VERSION,
+        backendContract: ping?.contractVersion, protocol: ping?.protocolVersion, os: ping?.os, osVersion: ping?.osVersion,
+        database: ping?.dbReady ? "ready" : "not ready", commands: ping?.commands?.length ?? 0, capabilities: caps,
+        update: updates.update ?? null, lastUpdateCheck: updates.lastChecked?.toISOString() ?? null,
+      };
+      return <>
+        <h3 className="set-heading">FilePorter</h3>
+        <dl className="set-facts">
+          <dt>App version</dt><dd><b>{ping?.appVersion ?? "—"}</b></dd>
+          <dt>Build</dt><dd>{import.meta.env.DEV ? "Development — doesn’t update itself" : "Release"}</dd>
+          <dt>System</dt><dd>{ping ? (/mac|windows|linux/i.test(ping.osVersion) ? ping.osVersion : `${ping.os === "macos" ? "macOS" : ping.os === "windows" ? "Windows" : ping.os} ${ping.osVersion}`) : "—"}</dd>
+        </dl>
+
+        <h3 className="set-heading">Updates</h3>
+        <SettingRow title={updates.update ? `Version ${updates.update.version} is available` : "Software update"}
+          hint={updates.update ? (updates.update.notes ?? `You have ${updates.update.currentVersion}. Updates are signed and checked before installing; FilePorter restarts to finish.`)
+            : updates.error ?? updateNote ?? (import.meta.env.DEV ? "Development builds don’t update themselves; installed releases check at launch and daily." : "Checked at launch and once a day. Updates are signed and verified before installing.")}>
+          {!updates.supported ? <span className="small muted">Not available in this version</span>
+            : updates.update ? <button className="btn sm pri" disabled={installing} onClick={() => { void installUpdate(); }}>{installing ? "Updating…" : "Restart to update"}</button>
+            : <button className="btn sm" disabled={checkingUpdate} onClick={() => { void checkUpdates(); }}>{checkingUpdate ? "Checking…" : "Check for updates"}</button>}
+        </SettingRow>
+        <p className="small muted set-note">Last checked: {updates.lastChecked ? updates.lastChecked.toLocaleString() : "not yet in this session"}</p>
+
+        <h3 className="set-heading">Backend connection</h3>
+        {!ping ? <p className="small muted">{state.backendError ?? "Connecting…"}</p> : <dl className="set-facts">
+          <dt>Status</dt><dd><span className="chip ok">Connected</span></dd>
+          <dt>Contract</dt><dd>{ping.contractVersion} {contractOk ? <span className="chip ok">Matches</span> : <span className="chip warn">Expected {BACKEND_CONTRACT_VERSION}</span>}</dd>
+          <dt>Sharing protocol</dt><dd>v{ping.protocolVersion}</dd>
+          <dt>Database</dt><dd>{ping.dbReady ? <span className="chip ok">Ready</span> : <span className="chip err">Not ready</span>}</dd>
+          <dt>Commands available</dt><dd>{ping.commands?.length ?? "Not reported (older backend)"}</dd>
+        </dl>}
+
+        {caps && <>
+          <h3 className="set-heading">This computer</h3>
+          <dl className="set-facts">
+            <dt>Removed files go to</dt><dd>{caps.trash ? caps.trashLabel : "Not available"} {caps.trash && yes(caps.trashUndo)}<span className="small muted"> undo from {caps.trashLabel}</span></dd>
+            <dt>Show files in</dt><dd>{caps.fileManagerLabel}</dd>
+            <dt>Find nearby computers</dt><dd>{yes(caps.lanDiscovery)}</dd>
+            <dt>Watch folders for changes</dt><dd>{yes(caps.folderMonitoring)}</dd>
+            <dt>Resume interrupted transfers</dt><dd>{yes(caps.resumableTransfers)}</dd>
+            <dt>Stay awake during transfers</dt><dd>{yes(caps.keepAwake)}</dd>
+            <dt>Long file paths</dt><dd>{yes(caps.longPaths)}</dd>
+          </dl>
+        </>}
+
+        <h3 className="set-heading">Keyboard shortcuts</h3>
         <table className="small set-shortcuts"><tbody>
           <tr><td>Choose a folder to scan</td><td><Kbd>{mod}</Kbd> <Kbd>O</Kbd></td></tr>
           <tr><td>Search files</td><td><Kbd>{mod}</Kbd> <Kbd>F</Kbd></td></tr>
           <tr><td>Undo the latest change</td><td><Kbd>{mod}</Kbd> <Kbd>Z</Kbd></td></tr>
         </tbody></table>
-      </SettingRow>
-      {state.backend && <details className="set-more">
-        <summary>Technical details</summary>
-        <p className="small">Contract {state.backend.ping.contractVersion} · Database {state.backend.ping.dbReady ? "ready" : "not ready"}</p>
-        {state.backend.ping.contractVersion !== BACKEND_CONTRACT_VERSION && <p className="banner warn">Expected backend contract {BACKEND_CONTRACT_VERSION}.</p>}
-        <p className="small">File manager: {state.backend.capabilities.fileManagerLabel} · Trash: {state.backend.capabilities.trash ? state.backend.capabilities.trashLabel : "Unavailable"}</p>
-        <p className="small muted">Folder watching: {state.backend.capabilities.folderMonitoring ? "Available" : "Unavailable"} · Resumable transfers: {state.backend.capabilities.resumableTransfers ? "Available" : "Unavailable"}</p>
-      </details>}
-    </>,
+
+        <div className="row mt-4">
+          <button className="btn sm" onClick={() => {
+            navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2))
+              .then(() => setMessage({ type: "success", text: "Diagnostics copied. Paste them into a bug report." }))
+              .catch(() => setMessage({ type: "error", text: "Couldn’t copy diagnostics." }));
+          }}>Copy diagnostics</button>
+          <span className="small muted">Versions and capabilities only — no file names or paths.</span>
+        </div>
+      </>;
+    })(),
   };
   const current = SECTIONS.find((item) => item.id === section)!;
 

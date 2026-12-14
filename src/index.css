@@ -543,3 +543,11 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .set-shortcuts td{padding:3px 0 3px 12px}
 .settings-savebar{position:sticky;bottom:12px;display:flex;align-items:center;gap:8px;margin-top:18px;padding:10px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--surf);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:13px}
 @container content (max-width:700px){.settings-layout{grid-template-columns:minmax(0,1fr)}.settings-nav{position:static;flex-direction:row;flex-wrap:wrap}.settings-nav button small{display:none}.set-row{grid-template-columns:minmax(0,1fr)}.set-control{justify-content:flex-start}}
+.set-heading{margin:18px 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.settings-panel>div>.set-heading:first-child{margin-top:0}
+.set-facts{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr);margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+.set-facts dt,.set-facts dd{margin:0;padding:8px 14px;border-bottom:1px solid var(--line)}
+.set-facts dt{color:var(--ink2);background:var(--sunken)}
+.set-facts dd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.set-facts dt:nth-last-of-type(1),.set-facts dd:last-of-type{border-bottom:0}
+.set-note{margin:6px 0 0}
