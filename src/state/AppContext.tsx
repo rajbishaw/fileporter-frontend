@@ -45,6 +45,8 @@ export interface AppState {
   backend: { ping: PingResponse; capabilities: Capabilities } | null;
   backendError: string | null;
   shortcutRequest: { id: number; action: AppShortcut } | null;
+  /** Asks the Suggestions panel to open on a specific view (e.g. Storage savings from Overview). */
+  suggestionsRequest: { id: number; view: "savings" } | null;
   liveScan: {
     summary: ScanSummary | null;
     operationId: string | null;
@@ -106,6 +108,7 @@ const initialState: AppState = {
   backend: null,
   backendError: null,
   shortcutRequest: null,
+  suggestionsRequest: null,
   liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0 },
   plat: "mac",
   platformManuallySelected: false,

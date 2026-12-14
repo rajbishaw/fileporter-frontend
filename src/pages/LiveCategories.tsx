@@ -48,6 +48,7 @@ export function LiveCategories() {
   const selectionScan = useRef<string | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [suggestionKind, setSuggestionKind] = useState<FileKind | "">("");
+  const [suggestionsView, setSuggestionsView] = useState<"savings" | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -71,8 +72,18 @@ export function LiveCategories() {
   const [assist, setAssist] = useState<SuggestionsPage | null>(null);
   // Each time the popup opens, start on the category the user is looking at.
   useEffect(() => {
-    if (suggestionsOpen) setSuggestionKind(previewKind || state.liveCategory || "");
+    if (suggestionsOpen) setSuggestionKind(suggestionsView ? "" : previewKind || state.liveCategory || "");
   }, [suggestionsOpen]);
+  // Overview's Potential savings opens the panel straight on Storage savings.
+  const suggestionsRequest = state.suggestionsRequest;
+  useEffect(() => {
+    if (!suggestionsRequest) return;
+    update((s) => { if (s.suggestionsRequest?.id === suggestionsRequest.id) s.suggestionsRequest = null; });
+    setConfirming(false);
+    setSuggestionsView(suggestionsRequest.view);
+    setSuggestionKind("");
+    setSuggestionsOpen(true);
+  }, [suggestionsRequest, update]);
   const changeSuggestionKind = (next: FileKind | "") => {
     setSuggestionKind(next);
     // The organise preview is limited to the toolbar's category; widen it so moves for the new choice exist.
@@ -416,8 +427,8 @@ export function LiveCategories() {
         revision={`${scan.scanId}:${filesRevision}`}
         pagination={<div className="row mt-3"><button className="btn sm" disabled={!cursor || filesLoading} onClick={() => setCursor(undefined)}>First page</button><button className="btn sm" disabled={!nextCursor || filesLoading} onClick={() => setCursor(nextCursor)}>Next page</button></div>}
       />
-      <SuggestionsLauncher count={pendingCount} visible={!!operationId || !!result || !!error} onOpen={() => setSuggestionsOpen(true)} />
-      {suggestionsOpen && <SuggestionsPopup onClose={() => { setConfirming(false); setSuggestionsOpen(false); }} dismissDisabled={busy}>
+      <SuggestionsLauncher count={pendingCount} visible={!!operationId || !!result || !!error} onOpen={() => { setSuggestionsView(null); setSuggestionsOpen(true); }} />
+      {suggestionsOpen && <SuggestionsPopup onClose={() => { setConfirming(false); setSuggestionsOpen(false); setSuggestionsView(null); }} dismissDisabled={busy}>
       <div className="suggestions-popup-body">
         {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
           {result.status}: {result.detail} {result.error && `${result.error.message} (${result.error.code})`}
@@ -446,6 +457,7 @@ export function LiveCategories() {
           onReveal={(id) => { api.filesReveal({ id }).catch((e: unknown) => setError(toAppError(e))); }}
           onDismiss={(item) => { void dismiss(item); }}
           counts={counts}
+          initialTab={suggestionsView ?? undefined}
           fileKind={suggestionKind}
           loading={previewLoading || scannedFilesLoading || assistLoading}
           onFileKindChange={changeSuggestionKind}

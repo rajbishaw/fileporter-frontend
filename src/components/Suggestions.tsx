@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Clock, Copy, FolderInput, FolderOpen, HardDrive, Layers, Lightbulb, X, type LucideIcon } from "lucide-react";
+import { Archive, Clock, Copy, FolderInput, FolderOpen, HardDrive, Layers, Lightbulb, Sparkles, X, type LucideIcon } from "lucide-react";
 import type { FileKind } from "@bindings/FileKind";
 import { CATEGORY_LABELS, type BrowseFile } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import type { AssistantCategory, Suggestion } from "../lib/suggestions";
 import { FilePreview, FileViewSelector, useFileViewSize } from "./FileVisuals";
 
-type Tab = "all" | AssistantCategory;
+type Tab = "all" | "savings" | AssistantCategory;
 const TYPES: { id: Tab; label: string; icon: LucideIcon; blurb: string }[] = [
   { id: "all", label: "All categories", icon: Layers, blurb: "" },
+  { id: "savings", label: "Storage savings", icon: Sparkles, blurb: "Files you could remove to free space" },
   { id: "organize", label: "File movement", icon: FolderInput, blurb: "Could be better organised" },
   { id: "duplicates", label: "Duplicate files", icon: Copy, blurb: "More than one copy found" },
   { id: "large", label: "Large files", icon: HardDrive, blurb: "Taking up significant space" },
@@ -115,7 +116,29 @@ export function SuggestionsSummary({ count, bytes }: { count: number; bytes: num
   </div>;
 }
 
-export function SuggestionsList({ suggestions: allSuggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel, counts: totals, emptyDuplicates, footer, fileKind = "", onFileKindChange, loading = false }: {
+interface SavingsGroup { id: "duplicates" | "large"; items: SuggestionView[]; bytes: number }
+
+/**
+ * Duplicate copies and large files from the backend's suggestions, each file counted once: a large file that is
+ * also an extra duplicate copy stays under Duplicates, so the totals never add the same bytes twice.
+ */
+function savingsGroups(suggestions: SuggestionView[]): SavingsGroup[] {
+  const bySize = (a: SuggestionView, b: SuggestionView) => b.file.size - a.file.size || a.name.localeCompare(b.name);
+  const duplicates = suggestions.filter((item) => item.category === "duplicates");
+  const duplicateFiles = new Set(duplicates.map((item) => item.file.id));
+  const large = suggestions.filter((item) => item.category === "large" && !duplicateFiles.has(item.file.id));
+  return ([["duplicates", duplicates], ["large", large]] as const)
+    .map(([id, items]) => ({ id, items: [...items].sort(bySize), bytes: items.reduce((total, item) => total + item.file.size, 0) }))
+    .filter((group) => group.items.length)
+    .sort((a, b) => b.bytes - a.bytes);
+}
+
+const SAVINGS_NOTES: Record<SavingsGroup["id"], { tone: string; label: string; hint: string }> = {
+  duplicates: { tone: "ok", label: "Safe to remove", hint: "Extra copies; one copy of each file is kept." },
+  large: { tone: "warn", label: "Review first", hint: "These may be your only copies." },
+};
+
+export function SuggestionsList({ suggestions: allSuggestions, selected, onSelect, disabled = false, load, onDismiss, onReveal, managerLabel, counts: totals, emptyDuplicates, footer, fileKind = "", onFileKindChange, loading = false, initialTab }: {
   suggestions: SuggestionView[];
   selected: ReadonlySet<string>;
   onSelect: (ids: string[], checked: boolean) => void;
@@ -133,18 +156,24 @@ export function SuggestionsList({ suggestions: allSuggestions, selected, onSelec
   onFileKindChange?: (kind: FileKind | "") => void;
   /** Suggestions are still being generated. */
   loading?: boolean;
+  /** View to open on, e.g. Storage savings from Overview. */
+  initialTab?: Tab;
 }) {
   const suggestions = fileKind ? allSuggestions.filter((item) => item.file.kind === fileKind) : allSuggestions;
   // Backend totals cover every file; once filtered, count what is loaded.
   const counts = fileKind ? undefined : totals;
-  const count = (id: Tab) => counts?.[id] ?? (id === "all" ? suggestions.length : suggestions.filter((item) => item.category === id).length);
-  // Until the user picks a type, open on the first type that has suggestions; the choice then stays while the dialog is open.
-  const [chosen, setChosen] = useState<Tab | null>(null);
+  const savings = savingsGroups(suggestions);
+  const savingsItems = savings.flatMap((group) => group.items);
+  const savingsBytes = savings.reduce((total, group) => total + group.bytes, 0);
+  const count = (id: Tab) => id === "savings" ? savingsItems.length
+    : counts?.[id] ?? (id === "all" ? suggestions.length : suggestions.filter((item) => item.category === id).length);
+  // Until the user picks a type, open on the requested view or the first type that has suggestions; the choice then stays while the dialog is open.
+  const [chosen, setChosen] = useState<Tab | null>(initialTab ?? null);
   const tab: Tab = chosen ?? DEFAULT_ORDER.find((id) => count(id) > 0) ?? "organize";
   const [destination, setDestination] = useState("");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [size, setSize] = useFileViewSize();
-  const inTab = suggestions.filter((item) => tab === "all" || item.category === tab);
+  const inTab = tab === "savings" ? savingsItems : suggestions.filter((item) => tab === "all" || item.category === tab);
   const destinations = [...new Set(inTab.filter((item) => item.category === "organize").map((item) => item.destination))];
   const filtered = tab === "organize" && destination ? inTab.filter((item) => item.destination === destination) : inTab;
   const selectable = filtered.filter((item) => !item.disabled);
@@ -178,10 +207,36 @@ export function SuggestionsList({ suggestions: allSuggestions, selected, onSelec
       <label className="suggestion-select-all"><input type="checkbox" checked={allSelected} disabled={disabled || !selectable.length}
         ref={(input) => { if (input) input.indeterminate = selectedHere > 0 && !allSelected; }}
         onChange={(event) => onSelect(selectable.map((item) => item.id), event.target.checked)} /> {selectedHere ? `${selectedHere} of ${selectable.length} selected` : "Select all"}</label>
-      {tab !== "all" && <span className="suggestions-blurb">{current.blurb}</span>}
+      {tab !== "all" && tab !== "savings" && <span className="suggestions-blurb">{current.blurb}</span>}
+      {tab === "savings" && <>
+        <span className="suggestions-blurb">{savingsItems.length ? <><b>{fmt(savingsBytes)}</b> recoverable</> : current.blurb}</span>
+        <button type="button" className="btn sm ghost suggestions-all" onClick={() => activate("all")}>All suggestions</button>
+      </>}
     </div>
     {loading && !filtered.length ? <div className="suggestions-list file-grid file-grid-small" role="status" aria-label="Finding suggestions">
       {Array.from({ length: 4 }, (_, index) => <div key={index} className="suggestion-item suggestion-skeleton"><span /><span /></div>)}
+    </div> : tab === "savings" && filtered.length ? <div key={`${fileKind}:savings`} className="savings-groups suggestions-fade">
+      {savings.map((group) => {
+        const type = TYPE_BY_ID[group.id];
+        const TypeIcon = type.icon;
+        const note = SAVINGS_NOTES[group.id];
+        return <section key={group.id} className="savings-group" aria-label={`${type.label}, ${fmt(group.bytes)} recoverable`}>
+          <header className="savings-group-head">
+            <span className={`suggestion-type type-${group.id}`}><TypeIcon size={11} strokeWidth={2.2} aria-hidden="true" />{type.label}</span>
+            <span className="savings-count">{group.items.length.toLocaleString()} {group.items.length === 1 ? "file" : "files"} · <b>{fmt(group.bytes)}</b></span>
+            <span className={`savings-note tone-${note.tone}`} title={note.hint}>{note.label}</span>
+            <span className="savings-hint">{note.hint}</span>
+          </header>
+          <div className={`suggestions-list file-grid file-grid-${size}`}>
+            {group.items.slice(0, visible).map((item) => <SuggestionRow key={item.id} item={item}
+              selected={selected.has(item.id)} disabled={disabled} load={load} showKind={!fileKind} showType={false}
+              onSelect={(checked) => onSelect([item.id], checked)}
+              onDismiss={onDismiss ? () => onDismiss(item.id) : undefined}
+              onReveal={onReveal ? () => onReveal(item.id) : undefined} managerLabel={managerLabel} />)}
+          </div>
+        </section>;
+      })}
+      {savings.some((group) => visible < group.items.length) && <button type="button" className="btn sm suggestions-show-more" onClick={() => setVisible((previous) => previous + PAGE_SIZE)}>Show more</button>}
     </div> : filtered.length ? <div key={`${fileKind}:${tab}`} className={`suggestions-list suggestions-fade file-grid file-grid-${size}`}>
       {filtered.slice(0, visible).map((item) => <SuggestionRow key={item.id} item={item}
         selected={selected.has(item.id)} disabled={disabled} load={load} showKind={!fileKind} showType={tab === "all"}
@@ -190,7 +245,8 @@ export function SuggestionsList({ suggestions: allSuggestions, selected, onSelec
         onReveal={onReveal ? () => onReveal(item.id) : undefined} managerLabel={managerLabel} />)}
       {visible < filtered.length && <button type="button" className="btn sm suggestions-show-more" onClick={() => setVisible((previous) => previous + PAGE_SIZE)}>Show more</button>}
     </div> : <div key={`${fileKind}:${tab}:empty`} className="suggestions-empty suggestions-fade">
-      {tab === "duplicates" && !fileKind && emptyDuplicates ? emptyDuplicates
+      {(tab === "duplicates" || tab === "savings") && !fileKind && emptyDuplicates ? emptyDuplicates
+        : tab === "savings" ? <><b>No space to recover</b><p>There are no duplicate or large-file suggestions for this folder right now.</p></>
         : <><b>{allSuggestions.length ? "Nothing here" : "You’re all tidy"}</b><p>{allSuggestions.length ? "No suggestions match this type and file category." : "There are no suggestions for this folder right now."}</p></>}
     </div>}
     {footer}

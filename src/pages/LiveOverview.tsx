@@ -239,7 +239,7 @@ function StorageOverview({ overview, onCategories, onRefresh }: { overview: Over
 }
 
 export function LiveOverview() {
-  const { state, go } = useApp();
+  const { state, go, update } = useApp();
   const ping = state.backend?.ping;
   const [summary, setSummary] = useState<Slot<OverviewSummary>>({ loading: true });
   const [transfers, setTransfers] = useState<Slot<TransferSummary[]>>({ loading: true });
@@ -286,6 +286,11 @@ export function LiveOverview() {
     const next = await api.overviewSummary();
     generation.current++;
     setSummary({ data: next });
+  };
+
+  const openSavings = () => {
+    update((s) => { s.suggestionsRequest = { id: Date.now(), view: "savings" }; });
+    go("categories");
   };
 
   const o = summary.data;
@@ -344,7 +349,7 @@ export function LiveOverview() {
             action="Review large files" onAction={() => go("scan", withContextSort({ focus: "large" }))} />
           <Insight icon={Sparkles} tone="ok" title="Potential savings" loading={suggestions.loading}
             value={<Count value={savings} format={fmt} />}
-            detail="Duplicates plus large files you could remove or archive." action="See suggestions" onAction={() => go("categories")} />
+            detail="Duplicates plus large files you could remove or archive." action="See suggestions" onAction={openSavings} />
           <Insight icon={FolderInput} tone="info" title="Files to organise" loading={organisable.loading}
             value={organisable.data !== undefined ? <Count value={organisable.data} /> : "—"}
             detail={organisable.error ? "Couldn’t prepare a preview." : organisable.data ? "Could be sorted into category folders." : "Everything is already in place."}
