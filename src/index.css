@@ -489,3 +489,4 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .sidewrap.collapsed .nav .cnt{position:absolute;top:2px;left:22px;margin:0;font-size:9px;line-height:13px;padding:0 4px;min-width:14px;text-align:center}
 @media (prefers-reduced-motion:reduce){.sidewrap,.sidewrap *{transition:none!important}.app-shell,.stage,.window,.category-card,.file-card{transition:none!important}.page-transition,.category-browser,.bar.indeterminate>i{animation:none}}
 }
+.update-banner{margin:10px 16px 0;align-items:center}

@@ -4,6 +4,7 @@ import { isDesktop } from "./backend/call";
 import { PageHeader } from "./components/PageChrome";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { UnsavedSettingsDialog } from "./components/UnsavedSettingsDialog";
 import { SharingOverlays } from "./components/SharingOverlays";
 import { applyTheme } from "./data/themes";
@@ -125,6 +126,7 @@ function Shell() {
           <div className="body">
             <Sidebar />
             <main>
+              <UpdateBanner />
               <PageHeader />
               <div className={`content${state.page === "categories" ? " categories-content" : ""}`} id="content" tabIndex={-1} ref={contentRef}>
                 <PageContent />

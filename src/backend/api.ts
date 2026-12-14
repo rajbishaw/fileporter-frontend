@@ -50,11 +50,14 @@ import type { TransferRef } from "@bindings/TransferRef";
 import type { TransferStarted } from "@bindings/TransferStarted";
 import type { TransferSummary } from "@bindings/TransferSummary";
 import type { TransfersListRequest } from "@bindings/TransfersListRequest";
+import type { UpdateInfo } from "@bindings/UpdateInfo";
 import { call } from "./call";
 
 export const api = {
   appPing: () => call<PingResponse>("app_ping"),
   platformCapabilities: () => call<Capabilities>("platform_capabilities"),
+  appUpdateCheck: () => call<UpdateInfo | null>("app_update_check"),
+  appUpdateInstall: () => call<null>("app_update_install"),
   settingsGet: () => call<Settings>("settings_get"),
   settingsSet: (req: SettingsPatch) => call<Settings>("settings_set", req),
   operationCancel: (req: CancelRequest) => call<null>("operation_cancel", req),
