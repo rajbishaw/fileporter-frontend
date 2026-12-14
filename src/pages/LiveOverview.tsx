@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRightLeft, Copy, FileStack, FolderInput, HardDrive, RefreshCw, Search, Send, Sparkles, Trash2, Undo2, Wand2, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Copy, FileStack, FolderInput, HardDrive, RefreshCw, Search, Send, Sparkles, Trash2, Undo2, Wand2, type LucideIcon } from "lucide-react";
 import type { AppError } from "@bindings/AppError";
 import type { FileKind } from "@bindings/FileKind";
 import type { OperationKind } from "@bindings/OperationKind";
@@ -82,15 +82,17 @@ async function load<T>(p: Promise<T>): Promise<Slot<T>> {
 function Insight({ icon: Icon, tone, value, title, detail, action, onAction, loading }: {
   icon: LucideIcon; tone: string; value: ReactNode; title: string; detail: ReactNode; action: string; onAction: () => void; loading?: boolean;
 }) {
-  return <button type="button" className={`ov-insight tone-${tone}`} onClick={onAction}>
-    <span className="ov-insight-icon"><Icon size={16} strokeWidth={1.9} aria-hidden="true" /></span>
-    <span className="ov-insight-body">
+  // The whole card is a pointer target; keyboard and screen readers use the action button.
+  return <article className={`ov-insight tone-${tone}`} aria-label={title}
+    onClick={(event) => { if (!(event.target as HTMLElement).closest("button")) onAction(); }}>
+    <span className="ov-insight-icon"><Icon size={15} strokeWidth={1.9} aria-hidden="true" /></span>
+    <div className="ov-insight-body">
       <span className="ov-insight-value">{loading ? <span className="ov-skeleton" /> : value}</span>
-      <span className="ov-insight-title">{title}</span>
-      <span className="ov-insight-detail">{detail}</span>
-    </span>
-    <span className="ov-insight-action">{action} →</span>
-  </button>;
+      <h3 className="ov-insight-title">{title}</h3>
+      <p className="ov-insight-detail">{detail}</p>
+    </div>
+    <button type="button" className="ov-insight-action" onClick={onAction}>{action}<ArrowRight size={13} strokeWidth={2} aria-hidden="true" /></button>
+  </article>;
 }
 
 // Scans whose storage reveal has played, so returning to Overview doesn't replay it.
@@ -332,22 +334,22 @@ export function LiveOverview() {
       )}
 
       {scan && <section aria-labelledby="ov-insights-title">
-        <h2 id="ov-insights-title" className="ov-section-title">Opportunities</h2>
+        <div className="ov-section-head"><h2 id="ov-insights-title" className="ov-section-title">Opportunities</h2><span>Ways to free up space and tidy this folder</span></div>
         <div className="ov-insights">
           <Insight icon={Copy} tone="warn" title="Duplicate files" value={dup ? <Count value={dup.fileCount} /> : "Not checked"}
             detail={dup ? (dup.groupCount ? `${dup.groupCount.toLocaleString()} groups · ${fmt(dup.recoverableBytes)} reclaimable` : "No duplicates found") : "Run a check to find identical copies."}
-            action={dup ? "Review" : "Check now"} onAction={() => dup?.fileCount ? go("scan", { focus: "duplicates" }) : go("duplicates")} />
+            action={dup ? "Review duplicates" : "Check for duplicates"} onAction={() => dup?.fileCount ? go("scan", { focus: "duplicates" }) : go("duplicates")} />
           <Insight icon={FileStack} tone="err" title="Large files" loading={suggestions.loading}
             value={large ? <Count value={large.count} /> : "—"}
             detail={large ? `${fmt(large.bytes)} in files over the large-file size` : suggestions.error ? "Couldn’t load large files." : "Available after a scan."}
-            action="Review" onAction={() => go("scan", { focus: "large" })} />
+            action="Review large files" onAction={() => go("scan", { focus: "large" })} />
           <Insight icon={Sparkles} tone="ok" title="Potential savings" loading={suggestions.loading}
             value={<Count value={savings} format={fmt} />}
             detail="Duplicates plus large files you could remove or archive." action="See suggestions" onAction={() => go("categories")} />
           <Insight icon={FolderInput} tone="info" title="Files to organise" loading={organisable.loading}
             value={organisable.data !== undefined ? <Count value={organisable.data} /> : "—"}
             detail={organisable.error ? "Couldn’t prepare a preview." : organisable.data ? "Could be sorted into category folders." : "Everything is already in place."}
-            action="Review" onAction={() => go("scan", { focus: "organise" })} />
+            action="Organise files" onAction={() => go("scan", { focus: "organise" })} />
         </div>
       </section>}
 
