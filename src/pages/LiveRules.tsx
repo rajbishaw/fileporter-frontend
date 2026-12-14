@@ -12,6 +12,8 @@ import type { ScanSummary } from "@bindings/ScanSummary";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
+import { ArrowDown, ArrowUp, Pencil, Power, Trash2 } from "lucide-react";
+import { RowMenu } from "../components/RowMenu";
 import { hasCommand } from "../backend/features";
 import { errorDetail } from "../lib/duplicates";
 import { saveUsesExistingFolder, subfolderNames, uniqueFolderName, usesExistingFolder } from "../lib/ruleRun";
@@ -98,15 +100,15 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
   };
 
   return (
-    <div className="card mb-3">
-      <h3>{rule ? "Edit rule" : "New rule"}</h3>
-      <div className="fld"><label htmlFor="rule-name">Rule name</label><input id="rule-name" type="text" value={name} placeholder="e.g. Receipts to Finance" onChange={(e) => setName(e.target.value)} /></div>
-      <div className="fld"><label htmlFor="rule-cond">When a file…</label><div className="row">
+    <section className="rule-editor" aria-label={rule ? "Edit rule" : "New rule"}>
+      <div className="rule-editor-head"><h3>{rule ? "Edit rule" : "New rule"}</h3><span className="small muted">Every rule is previewed before anything moves.</span></div>
+      <div className="rule-section"><span className="rule-step">1</span><div className="rule-section-body"><div className="fld"><label htmlFor="rule-name">Name</label><input id="rule-name" type="text" value={name} placeholder="e.g. Receipts to Finance" onChange={(e) => setName(e.target.value)} /></div></div></div>
+      <div className="rule-section"><span className="rule-step">2</span><div className="rule-section-body"><div className="fld"><label htmlFor="rule-cond">Which files</label><div className="row">
         <select id="rule-cond" value={type} onChange={(e) => setType(e.target.value as CondType)}>{Object.entries(COND).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}</select>
         <input type="text" aria-label="Condition value" value={value} placeholder={COND[type].hint} onChange={(e) => setValue(e.target.value)} />
       </div>{(rule?.conditions.length ?? 0) > 1 && <><p className="small muted">This rule has {rule!.conditions.length - 1} more condition(s), which are kept.</p>
-        <label className="row small">Match <select aria-label="How conditions combine" value={match} onChange={(e) => setMatch(e.target.value as RuleMatch)}><option value="all">all conditions</option><option value="any">any condition</option></select></label></>}</div>
-      <div className="fld"><label htmlFor="rule-act">Then…</label><select id="rule-act" value={act} onChange={(e) => setAct(e.target.value as RuleAction["type"])}><option value="move">Move to</option><option value="copy">Copy to</option><option value="rename">Rename using pattern</option></select></div>
+        <label className="row small">Match <select aria-label="How conditions combine" value={match} onChange={(e) => setMatch(e.target.value as RuleMatch)}><option value="all">all conditions</option><option value="any">any condition</option></select></label></>}</div></div></div>
+      <div className="rule-section"><span className="rule-step">3</span><div className="rule-section-body"><div className="fld"><label htmlFor="rule-act">What to do</label><select id="rule-act" value={act} onChange={(e) => setAct(e.target.value as RuleAction["type"])}><option value="move">Move to</option><option value="copy">Copy to</option><option value="rename">Rename using pattern</option></select></div>
       {act !== "rename"
         ? <div className="fld"><label htmlFor="rule-folder">Destination</label><div className="row">
             <select id="rule-folder" aria-label="Destination folder" value={folderId} onChange={(e) => {
@@ -134,14 +136,15 @@ function RuleEditor({ rule, folders, scanFolderId, onSaved, onClose }: {
               : `A new folder is created each time the rule runs (“${destName}”, or “${destName} (2)” if that name is taken), and the files are moved into it.`}</p>
           {destName && !useExisting && triggerType !== "manual" && <p className="field-hint">Automatic runs (when files change or daily) still use the existing folder until the backend supports this option. Use “Run on all folders” to create a new one.</p>}</div>
         : <div className="fld"><label htmlFor="rule-pattern">Pattern</label><input id="rule-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} /><p className="small muted">Use {"{name}"}, {"{ext}"}, {"{date}"} (yyyy-mm-dd) and {"{n}"} (1, 2, 3…). The extension is kept if you leave out {"{ext}"}.</p></div>}
-      <div className="fld"><label htmlFor="rule-trigger">Run</label><div className="row">
+      </div></div>
+      <div className="rule-section"><span className="rule-step">4</span><div className="rule-section-body"><div className="fld"><label htmlFor="rule-trigger">When to run</label><div className="row">
         <select id="rule-trigger" value={triggerType} onChange={(e) => setTriggerType(e.target.value as RuleTrigger["type"])}><option value="manual">Only when I preview it</option><option value="onChange">When files change</option><option value="daily">Every day at</option></select>
         {triggerType === "daily" && <input type="time" aria-label="Time of day" value={time} onChange={(e) => setTime(e.target.value)} />}
       </div>{triggerType !== "manual" && <p className="small muted">Triggered rules rescan the folder and only suggest changes. You still review and apply them.</p>}
-      {error && errorDetail(error, "field") === "trigger" && <p className="small" role="alert" style={{ color: "var(--err)" }}>Enter a time like 09:00.</p>}</div>
-      {error && <p className="small" role="alert" style={{ color: "var(--err)" }}>{error.message}{error.code !== "E_INVALID_INPUT" && ` (${error.code})`}</p>}
-      <div className="row"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={saving} onClick={() => { void save(); }}>Save rule</button></div>
-    </div>
+      {error && errorDetail(error, "field") === "trigger" && <p className="small" role="alert" style={{ color: "var(--err)" }}>Enter a time like 09:00.</p>}</div></div></div>
+      {error && <div className="op-banner err" role="alert"><div className="op-banner-body"><span>{error.message}</span></div></div>}
+      <div className="rule-editor-foot"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={saving || !name.trim()} onClick={() => { void save(); }}>{saving ? "Saving…" : "Save rule"}</button></div>
+    </section>
   );
 }
 
@@ -164,6 +167,7 @@ export function LiveRules() {
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [deleting, setDeleting] = useState<Rule | null>(null);
   const [suggestions, setSuggestions] = useState<RuleSuggestion[]>([]);
+  const [lastRuns, setLastRuns] = useState<Record<string, string>>({});
   const [applying, setApplying] = useState<string | null>(null);
   const [run, setRun] = useState<RuleRun | null>(null);
   const [runStatus, setRunStatus] = useState<string | null>(null);
@@ -185,6 +189,15 @@ export function LiveRules() {
     const [list, granted] = await Promise.all([api.rulesList(), api.foldersList()]);
     setRules([...list].sort((a, b) => a.order - b.order));
     setFolders(granted);
+    // History names rule operations after the rule, so the newest matching entry is its last run.
+    api.historyList({ kind: "rule", limit: 100 }).then((page) => {
+      const runs: Record<string, string> = {};
+      for (const rule of list) {
+        const entry = page.items.find((item) => item.title.includes(rule.name));
+        if (entry) runs[rule.name] = entry.finishedAt ?? entry.startedAt;
+      }
+      setLastRuns(runs);
+    }).catch(() => setLastRuns({}));
   }, []);
 
   const suggestionsSupported = hasCommand(state.backend?.ping, "rules_suggestions");
@@ -375,42 +388,45 @@ export function LiveRules() {
         onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); flow.setPlan(null); reload().catch((e: unknown) => setError(toAppError(e))); toast("Rule saved. Use “Run on all folders” to preview it."); }}
       />}
-      {deleting && <div className="card mb-3"><b>Delete “{deleting.name}”?</b><p className="small muted">The rule is removed. Files it already moved stay where they are (undo them from History).</p><div className="row"><button className="btn" onClick={() => setDeleting(null)}>Cancel</button><button className="btn dan" onClick={() => { void remove(deleting); }}>Delete rule</button></div></div>}
+      {deleting && <div className="op-banner err" role="alertdialog" aria-label={`Delete ${deleting.name}`}><div className="op-banner-body"><b>Delete “{deleting.name}”?</b><span>The rule is removed. Files it already moved stay where they are; undo them from History.</span></div>
+        <button className="btn sm" autoFocus onClick={() => setDeleting(null)}>Cancel</button><button className="btn sm dan" onClick={() => { void remove(deleting); }}>Delete rule</button></div>}
       {!rules.length && !editing
-        ? <div className="empty"><p>⚙️ No rules yet. Rules let you say things like “move invoices into Finance”. You’ll always see a preview first.</p><button className="btn pri mt-3" onClick={() => setEditing("new")}>Create your first rule</button></div>
+        ? <div className="share-empty"><b>No rules yet</b><p>Rules say things like “move invoices into Finance”. You always see a preview first.</p><button className="btn sm pri" onClick={() => setEditing("new")}>Create your first rule</button></div>
         : <>
-          <div className="row mb-3">
+          <div className="rules-toolbar">
             <button className="btn pri" disabled={!!editing} onClick={() => setEditing("new")}>＋ New rule</button>
-            <span className="small muted">Earlier rules win when triggered rules match the same file.</span>
+            <span className="small muted">{rules.filter((r) => r.enabled).length} of {rules.length} enabled · earlier rules win when they match the same file</span>
             <span className="flex-1"></span>
-            <span className="small muted">Rules run on every folder you’ve granted. Each folder is scanned, then previewed before anything moves.</span>
-            <select aria-label="Conflict handling" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
+            <label className="small muted" htmlFor="rules-conflict">If a name exists</label>
+            <select id="rules-conflict" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
           </div>
-          <div className="card table-card p-0"><table>
-            <thead><tr><th className="w-[60px]">On</th><th className="w-[70px]">Order</th><th>Rule</th><th>When</th><th>Then</th><th>Runs</th><th className="w-[250px]"></th></tr></thead>
+          <div className="data-table-wrap"><table className="data-table rules-table">
+            <thead><tr><th className="col-toggle"><span className="sr">Enabled</span></th><th>Rule</th><th>Action</th><th>Runs</th><th>Last run</th><th>Status</th><th className="col-actions"><span className="sr">Actions</span></th></tr></thead>
             <tbody>{rules.filter((r) => !hidden.has(r.id!)).map((r, index) => (
-              <tr key={r.id} draggable={!busy}
+              <tr key={r.id} className={r.enabled ? "" : "is-off"} draggable={!busy}
                 onDragStart={() => { dragFrom.current = index; }}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); const from = dragFrom.current; dragFrom.current = null; if (from !== null) void move(from, index - from); }}
-                title="Drag to reorder">
-                <td><button className={`toggle ${r.enabled ? "on" : ""}`} aria-pressed={r.enabled} aria-label={`Enable ${r.name}`} onClick={() => { void toggle(r); }}></button></td>
-                <td><div className="row">
-                  <button className="btn sm" aria-label={`Move ${r.name} up`} disabled={busy || index === 0} onClick={() => { void move(index, -1); }}>↑</button>
-                  <button className="btn sm" aria-label={`Move ${r.name} down`} disabled={busy || index === rules.length - 1} onClick={() => { void move(index, 1); }}>↓</button>
-                </div></td>
-                <td><b>{r.name}</b></td>
-                <td className="small">{r.conditions.map(condText).join(r.match === "any" ? " or " : " and ")}</td>
-                <td className="small">{actText(r.action, folders)}</td>
-                <td className="small">{triggerText(r.trigger)}</td>
-                <td><div className="row justify-end">
-                  <button className="btn sm" disabled={busy} onClick={() => setEditing(r)}>Edit</button>
-                  <button className="btn sm" disabled={busy} onClick={() => setDeleting(r)}>Delete</button>
-                  <button className="btn sm pri" disabled={busy || !r.enabled} onClick={() => { void startRun(r); }}>Run on all folders</button>
+                onDrop={(e) => { e.preventDefault(); const from = dragFrom.current; dragFrom.current = null; if (from !== null) void move(from, index - from); }}>
+                <td className="col-toggle"><button className={`toggle ${r.enabled ? "on" : ""}`} role="switch" aria-checked={r.enabled} aria-label={`${r.enabled ? "Disable" : "Enable"} ${r.name}`} disabled={busy} onClick={() => { void toggle(r); }}></button></td>
+                <td className="col-main"><b title={r.name}>{r.name}</b><span title={r.conditions.map(condText).join(r.match === "any" ? " or " : " and ")}>{r.conditions.map(condText).join(r.match === "any" ? " or " : " and ")}</span></td>
+                <td className="col-text" title={actText(r.action, folders)}>{actText(r.action, folders)}</td>
+                <td className="col-nowrap">{triggerText(r.trigger)}</td>
+                <td className="col-nowrap muted">{lastRuns[r.name] ? new Date(lastRuns[r.name]).toLocaleString() : "—"}</td>
+                <td><span className={`share-pill ${r.enabled ? "ok" : "mute"}`}>{r.enabled ? "Enabled" : "Disabled"}</span></td>
+                <td className="col-actions"><div className="row-actions">
+                  <button className="btn sm" disabled={busy || !r.enabled} title={r.enabled ? "Scan every granted folder and preview this rule" : "Enable the rule to run it"} onClick={() => { void startRun(r); }}>Run</button>
+                  <RowMenu label={`More actions for ${r.name}`} disabled={busy} items={[
+                    { label: "Edit", icon: <Pencil size={13} aria-hidden="true" />, onSelect: () => setEditing(r) },
+                    { label: "Move up", icon: <ArrowUp size={13} aria-hidden="true" />, onSelect: () => { void move(index, -1); }, disabled: index === 0 },
+                    { label: "Move down", icon: <ArrowDown size={13} aria-hidden="true" />, onSelect: () => { void move(index, 1); }, disabled: index === rules.length - 1 },
+                    { label: r.enabled ? "Disable" : "Enable", icon: <Power size={13} aria-hidden="true" />, onSelect: () => { void toggle(r); } },
+                    { label: "Delete…", icon: <Trash2 size={13} aria-hidden="true" />, onSelect: () => setDeleting(r), danger: true },
+                  ]} />
                 </div></td>
               </tr>
             ))}</tbody>
           </table></div>
+          <p className="small muted mt-2">Drag rows to change the order. Running a rule scans each granted folder, then shows a preview before anything moves.</p>
         </>}
       <PlanCard flow={flow} />
     </>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Copy, FolderInput, ListTree, Search, Trash2, Undo2, Wand2, X, XCircle, type LucideIcon } from "lucide-react";
+import { RowMenu } from "../components/RowMenu";
 import type { AppError } from "@bindings/AppError";
 import type { OpCompleted } from "@bindings/OpCompleted";
 import type { OpProgress } from "@bindings/OpProgress";
@@ -20,7 +22,10 @@ const STATUS_LABELS: Record<OperationStatus, string> = {
 const KIND_LABELS: Record<OperationKind, string> = {
   scan: "Scan", categorize: "Organise", duplicates: "Duplicates", rule: "Rule", undo: "Undo", cleanup: "Clean-up",
 };
-const KIND_ICONS: Partial<Record<OperationKind, string>> = { cleanup: "🧹", duplicates: "🗂️", rule: "⚙️", categorize: "📁", undo: "↩️" };
+const KIND_ICONS: Record<OperationKind, LucideIcon> = { scan: Search, cleanup: Trash2, duplicates: Copy, rule: Wand2, categorize: FolderInput, undo: Undo2 };
+const STATUS_TONES: Record<OperationStatus, string> = {
+  running: "info", completed: "ok", partial: "warn", cancelled: "mute", failed: "err", undone: "mute", partiallyUndone: "warn",
+};
 
 export function LiveHistory() {
   const { state, consumeShortcut, toast } = useApp();
@@ -73,6 +78,7 @@ export function LiveHistory() {
     return () => { active = false; };
   }, [cursor, refresh, filters]);
   const filter = (apply: () => void) => { apply(); setCursors([undefined]); };
+  const filtered = !!(kind || status || from || to || appliedQuery);
 
   useEffect(() => {
     const request = state.shortcutRequest;
@@ -169,44 +175,64 @@ export function LiveHistory() {
 
   return (
     <>
-      {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message} ({error.code})</div>}
-      {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">{result.status}: {result.detail}</div>}
-      {operationId && <div className="card mb-3"><span className="spin"></span> Undoing… {progress && `${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""}`} <button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>}
-      <div className="row mb-3">
-        <select aria-label="Filter by kind" value={kind} onChange={(e) => filter(() => setKind(e.target.value as OperationKind | ""))}>
-          <option value="">All kinds</option>{(Object.keys(KIND_LABELS) as OperationKind[]).map((value) => <option key={value} value={value}>{KIND_LABELS[value]}</option>)}
+      {error && <div className="op-banner err" role="alert"><XCircle size={16} aria-hidden="true" /><div className="op-banner-body"><b>{error.code === "E_UNDO_UNAVAILABLE" ? "Can’t undo this any more" : "Something went wrong"}</b><span>{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message}</span></div><button className="op-dismiss" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} aria-hidden="true" /></button></div>}
+      {result && <div className={`op-banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
+        {result.status === "completed" ? <CheckCircle2 size={16} aria-hidden="true" /> : <AlertTriangle size={16} aria-hidden="true" />}
+        <div className="op-banner-body"><b>{result.status === "completed" ? "Undone" : result.status === "failed" ? "Undo failed" : "Partly undone"}{result.succeeded > 0 && <span className="op-count">{result.succeeded.toLocaleString()} put back</span>}{result.failed > 0 && <span className="op-count err">{result.failed} failed</span>}</b><span>{result.detail}</span></div></div>}
+      {operationId && <div className="op-progress" role="status"><div className="op-progress-head"><span className="spin" aria-hidden="true"></span><b>Putting files back…</b><span className="muted">{progress ? `${progress.completed.toLocaleString()}${progress.total !== undefined ? ` of ${progress.total.toLocaleString()}` : ""} files` : "Starting…"}</span><span className="flex-1"></span><button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>
+        <div className={`op-bar${progress?.total ? "" : " indeterminate"}`}><i style={progress?.total ? { width: `${Math.min(100, (progress.completed / progress.total) * 100)}%` } : undefined} /></div></div>}
+      <div className="hist-filters" role="search">
+        <label className="org-search"><Search size={14} aria-hidden="true" />
+          <input type="search" aria-label="Search history" placeholder="Search activity…" value={query}
+            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") filter(() => setAppliedQuery(query.trim())); }}
+            onBlur={() => { if (query.trim() !== appliedQuery) filter(() => setAppliedQuery(query.trim())); }} />
+        </label>
+        <select aria-label="Filter by type" value={kind} onChange={(e) => filter(() => setKind(e.target.value as OperationKind | ""))}>
+          <option value="">All types</option>{(Object.keys(KIND_LABELS) as OperationKind[]).map((value) => <option key={value} value={value}>{KIND_LABELS[value]}</option>)}
         </select>
         <select aria-label="Filter by status" value={status} onChange={(e) => filter(() => setStatus(e.target.value as OperationStatus | ""))}>
           <option value="">All statuses</option>{(Object.keys(STATUS_LABELS) as OperationStatus[]).map((value) => <option key={value} value={value}>{STATUS_LABELS[value]}</option>)}
         </select>
-        <label className="small">From <input type="date" value={from} onChange={(e) => filter(() => setFrom(e.target.value))} /></label>
-        <label className="small">To <input type="date" value={to} onChange={(e) => filter(() => setTo(e.target.value))} /></label>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); filter(() => setAppliedQuery(query.trim())); }}>
-          <input type="search" aria-label="Search history" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </form>
+        <span className="hist-dates">
+          <input type="date" aria-label="From date" value={from} onChange={(e) => filter(() => setFrom(e.target.value))} />
+          <span className="muted">–</span>
+          <input type="date" aria-label="To date" value={to} onChange={(e) => filter(() => setTo(e.target.value))} />
+        </span>
+        {filtered && <button className="btn sm ghost" onClick={() => filter(() => { setKind(""); setStatus(""); setFrom(""); setTo(""); setQuery(""); setAppliedQuery(""); })}>Clear filters</button>}
         <span className="flex-1"></span>
-        <details><summary className="small">Clean up</summary><div className="row mt-2">
-          <label className="small">Clear file details older than <input type="number" min={0} aria-label="Days" value={pruneDays} onChange={(e) => setPruneDays(e.target.value)} /> days</label>
-          <button className="btn sm" disabled={pruning} onClick={() => { void prune(); }}>Clear</button>
-        </div><p className="small muted">Operations stay listed, but can’t be undone afterwards.</p></details>
+        <details className="hist-cleanup"><summary>Clean up…</summary><div className="hist-cleanup-body">
+          <label className="small">Clear file details older than <input type="number" min={0} aria-label="Days" className="w-[64px]" value={pruneDays} onChange={(e) => setPruneDays(e.target.value)} /> days</label>
+          <button className="btn sm" disabled={pruning} onClick={() => { void prune(); }}>{pruning ? "Clearing…" : "Clear"}</button>
+          <p className="small muted">Activities stay listed but can’t be undone afterwards.</p>
+        </div></details>
       </div>
-      {confirm && <div className="card mb-3"><b>{confirmItems?.length ? `Put back ${confirmItems.length} selected ${confirmItems.length === 1 ? "file" : "files"} from “${confirm.title}”?` : `Undo “${confirm.title}”?`}</b><p className="small muted">Files will be restored only if undo is still safe.</p><div className="row"><button className="btn" onClick={() => setConfirm(null)}>Cancel</button><button className="btn pri" disabled={starting} onClick={() => { void undo(confirm, confirmItems); }}>Confirm undo</button></div></div>}
-      {loading ? <p>Loading history…</p> : !error && !entries.length ? <div className="empty">No operations yet.</div> : (
-        <div className="card table-card p-0">
-          <table>
-            <thead><tr><th>Operation</th><th>Status</th><th>When</th><th></th></tr></thead>
-            <tbody>{entries.map((entry) => (
-              <tr key={entry.operationId}>
-                <td><b>{KIND_ICONS[entry.kind] && <span aria-hidden="true">{KIND_ICONS[entry.kind]} </span>}{entry.title}</b><div className="small muted">{entry.detail}</div></td>
-                <td>{STATUS_LABELS[entry.status]}</td><td>{new Date(entry.startedAt).toLocaleString()}</td>
-                <td>
-                  <div className="row">
-                    <button className="btn sm" onClick={() => { void openDetail(entry.operationId); }}>Details</button>
-                    {entry.undoable ? <button className="btn sm" disabled={!!operationId || starting} onClick={() => { setConfirm(entry); setConfirmItems(undefined); }}>Undo</button> : entry.undoUnavailableReason && <span className="small muted">{entry.undoUnavailableReason}</span>}
-                  </div>
-                </td>
-              </tr>
-            ))}</tbody>
+      {confirm && <div className="op-banner warn" role="alertdialog" aria-label="Confirm undo"><Undo2 size={16} aria-hidden="true" /><div className="op-banner-body"><b>{confirmItems?.length ? `Put back ${confirmItems.length} selected ${confirmItems.length === 1 ? "file" : "files"} from “${confirm.title}”?` : `Undo “${confirm.title}”?`}</b><span>Files are restored only where it’s still safe.</span></div>
+        <button className="btn sm" autoFocus onClick={() => setConfirm(null)}>Cancel</button><button className="btn sm pri" disabled={starting} onClick={() => { void undo(confirm, confirmItems); }}>{starting ? "Starting…" : "Confirm undo"}</button></div>}
+      {loading ? <div className="data-table-wrap"><table className="data-table"><tbody>{Array.from({ length: 5 }, (_, index) => <tr key={index} className="row-skeleton"><td><span /></td><td><span /></td><td><span /></td><td><span /></td></tr>)}</tbody></table></div>
+        : !error && !entries.length ? <div className="share-empty">
+          {filtered ? <><b>No matching activity</b><p>{from || to ? "Nothing happened in this date range with these filters." : "Try a different search or filter."}</p><button className="btn sm" onClick={() => filter(() => { setKind(""); setStatus(""); setFrom(""); setTo(""); setQuery(""); setAppliedQuery(""); })}>Clear filters</button></>
+            : <><b>No activity yet</b><p>Organising, removing duplicates and rules appear here, and you can undo them.</p></>}
+        </div> : (
+        <div className="data-table-wrap suggestions-fade" key={`${kind}|${status}|${from}|${to}|${appliedQuery}|${cursor ?? ""}`}>
+          <table className="data-table hist-table">
+            <thead><tr><th>Activity</th><th>Type</th><th className="num">Files</th><th>When</th><th>Status</th><th className="col-actions"><span className="sr">Actions</span></th></tr></thead>
+            <tbody>{entries.map((entry) => {
+              const Icon = KIND_ICONS[entry.kind];
+              return <tr key={entry.operationId}>
+                <td className="col-main"><b title={entry.title}>{entry.title}</b><span title={entry.detail}>{entry.detail}</span></td>
+                <td className="col-nowrap"><span className="hist-kind"><Icon size={13} aria-hidden="true" />{KIND_LABELS[entry.kind]}</span></td>
+                <td className="num">{entry.itemCount.toLocaleString()}{entry.failed > 0 && <span className="hist-failed" title={`${entry.failed} failed`}> · {entry.failed} failed</span>}</td>
+                <td className="col-nowrap muted" title={new Date(entry.startedAt).toLocaleString()}>{new Date(entry.startedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                <td><span className={`share-pill ${STATUS_TONES[entry.status]}`}>{STATUS_LABELS[entry.status]}</span></td>
+                <td className="col-actions"><div className="row-actions">
+                  {entry.undoable && <button className="btn sm" disabled={!!operationId || starting} onClick={() => { setConfirm(entry); setConfirmItems(undefined); }}>Undo</button>}
+                  <RowMenu label={`More actions for ${entry.title}`} items={[
+                    { label: "View files", icon: <ListTree size={13} aria-hidden="true" />, onSelect: () => { void openDetail(entry.operationId); } },
+                    ...(entry.undoable ? [{ label: "Undo…", icon: <Undo2 size={13} aria-hidden="true" />, onSelect: () => { setConfirm(entry); setConfirmItems(undefined); }, disabled: !!operationId || starting }] : []),
+                  ]} />
+                </div>{!entry.undoable && entry.undoUnavailableReason && <span className="hist-note" title={entry.undoUnavailableReason}>Can’t undo</span>}</td>
+              </tr>;
+            })}</tbody>
           </table>
         </div>
       )}
