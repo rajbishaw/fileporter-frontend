@@ -350,7 +350,7 @@ export function LiveRules() {
       />}
       {deleting && <div className="card mb-3"><b>Delete “{deleting.name}”?</b><p className="small muted">The rule is removed. Files it already moved stay where they are (undo them from History).</p><div className="row"><button className="btn" onClick={() => setDeleting(null)}>Cancel</button><button className="btn dan" onClick={() => { void remove(deleting); }}>Delete rule</button></div></div>}
       {!rules.length && !editing
-        ? <div className="empty">⚙️ No rules yet. Rules let you say things like “move invoices into Finance”. You’ll always see a preview first. <button className="btn pri" onClick={() => setEditing("new")}>Create your first rule</button></div>
+        ? <div className="empty"><p>⚙️ No rules yet. Rules let you say things like “move invoices into Finance”. You’ll always see a preview first.</p><button className="btn pri mt-3" onClick={() => setEditing("new")}>Create your first rule</button></div>
         : <>
           <div className="row mb-3">
             <button className="btn pri" disabled={!!editing} onClick={() => setEditing("new")}>＋ New rule</button>
