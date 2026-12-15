@@ -6,6 +6,8 @@ import type { FileKind } from "@bindings/FileKind";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { PathDisplayMode } from "@bindings/PathDisplayMode";
 import type { Settings } from "@bindings/Settings";
+import { forgetFolder } from "../backend/knownScans";
+import { reloadGrantedFolders } from "../state/scope";
 import { api } from "../backend/api";
 import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
@@ -202,7 +204,9 @@ export function LiveSettings() {
           if (s.liveScan.status !== "scanning") s.liveScan.status = "idle";
         }
       });
+      forgetFolder(id);
       setFolders(await api.foldersList());
+      void reloadGrantedFolders();
     } catch (e) {
       setError(toAppError(e));
     } finally {

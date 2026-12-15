@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { DeviceSelf } from "@bindings/DeviceSelf";
 import { api } from "../backend/api";
@@ -10,6 +10,8 @@ import { useSharing } from "../state/SharingContext";
 import { DeviceIcon, DeviceStatus, osText } from "../components/ShareVisuals";
 import type { Device } from "@bindings/Device";
 import { Check, Copy, Info, Laptop, Link2, Monitor, Plus, Radar, RefreshCw, Send, Wifi } from "lucide-react";
+
+const MIN_SEARCH_MS = 1800;
 
 export function LiveDevices() {
   const { state, go } = useApp();
@@ -25,24 +27,34 @@ export function LiveDevices() {
   const [searching, setSearching] = useState(false);
   const [self, setSelf] = useState<DeviceSelf | null>(null);
 
-  const discover = async () => {
+  // Discovery starts almost instantly; keep "Searching…" up for a steady moment so the panel doesn't flicker,
+  // and ignore repeat clicks while a search is already running.
+  const searchingRef = useRef(false);
+  const mounted = useRef(true);
+  const runSearch = useCallback(async () => {
+    if (searchingRef.current) return;
+    searchingRef.current = true;
     setSearching(true);
     setError(null);
-    try { await api.devicesDiscoverStart(); await refreshDevices(); }
-    catch (e) { setError(toAppError(e)); }
-    finally { setSearching(false); }
-  };
+    const started = Date.now();
+    try { await api.devicesDiscoverStart(); if (mounted.current) await refreshDevices(); }
+    catch (e) { if (mounted.current) setError(toAppError(e)); }
+    finally {
+      window.setTimeout(() => {
+        searchingRef.current = false;
+        if (mounted.current) setSearching(false);
+      }, Math.max(0, MIN_SEARCH_MS - (Date.now() - started)));
+    }
+  }, [refreshDevices]);
+  const discover = runSearch;
   useEffect(() => {
-    let active = true;
-    setSearching(true);
-    api.devicesDiscoverStart().then(() => active ? refreshDevices() : api.devicesDiscoverStop())
-      .catch((e: unknown) => { if (active) setError(toAppError(e)); })
-      .finally(() => { if (active) setSearching(false); });
+    mounted.current = true;
+    void runSearch();
     return () => {
-      active = false;
+      mounted.current = false;
       void api.devicesDiscoverStop().catch((e: unknown) => console.error("Could not stop discovery.", e));
     };
-  }, [refreshDevices]);
+  }, [runSearch]);
 
   useEffect(() => {
     if (!hasCommand(state.backend?.ping, "device_self")) return;
@@ -178,7 +190,7 @@ export function LiveDevices() {
                 <summary>Connection details</summary>
                 <dl>
                   <div><dt>Port</dt><dd>{self.port}</dd></div>
-                  {self.addresses.map((address, index) => <div key={address}><dt>{index === 0 ? "Best address" : "Also"}</dt><dd className="path">{address}
+                  {self.addresses.slice(0, 1).map((address) => <div key={address}><dt>Address</dt><dd className="path">{address}
                     <button type="button" className="nd-copy" onClick={() => { void copyAddress(address); }} aria-label={`Copy ${address}`}>{copied === address ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}</button></dd></div>)}
                 </dl>
               </details>

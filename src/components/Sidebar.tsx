@@ -6,6 +6,7 @@ import logo from "../assets/logo.png";
 import { SHOW_FUTURE } from "../config";
 import { isDesktop } from "../backend/call";
 import { NAV } from "../data/mock";
+import { isOrganizePage, LIVE_DESKTOP_PAGES, rememberedScanFilter } from "../lib/navigation";
 import { cx } from "../lib/cx";
 import { dupGroups } from "../lib/format";
 import { SIDEBAR, clampWidth, resolveDrag, type SidebarPrefs } from "../lib/sidebarPrefs";
@@ -107,19 +108,23 @@ export function Sidebar() {
           <span className="bt"><span className="brand-name">FilePorter</span><span className="brand-version">{state.backend?.ping.appVersion ?? "0.0.1"}</span></span>
         </div>
         {indicator && <span className="nav-indicator" aria-hidden="true" style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }} />}
-        {NAV.filter((group) => !(group.future && isProductionApp())).map(({ icon: GroupIcon, ...s }) => (
+        {NAV.map((group) => {
+          const live = (key: PageKey) => isDesktop() && LIVE_DESKTOP_PAGES.has(key);
+          // Production hides unfinished pages, but keeps ones that already work.
+          return group.future && isProductionApp() ? { ...group, items: group.items.filter(([key]) => live(key)) } : group;
+        }).filter((group) => group.items.length > 0).map(({ icon: GroupIcon, ...s }) => (
           <Fragment key={s.g}>
             <div className="grp">
               <span className="gh">
                 <GroupIcon {...HEADING_ICON} />
                 {s.g}
               </span>
-              {s.future && <span className="grp-badge">Soon</span>}
+              {s.future && s.items.some(([key]) => !(isDesktop() && LIVE_DESKTOP_PAGES.has(key))) && <span className="grp-badge">Soon</span>}
             </div>
             {s.items.map(([k, Icon, label]) => {
               const c = count(k);
-              const on = state.page === k;
-              const locked = s.future && !SHOW_FUTURE;
+              const on = state.page === k || (k === "scan" && isOrganizePage(state.page)) || (k === "transfers" && state.page === "send");
+              const locked = s.future && !SHOW_FUTURE && !(isDesktop() && LIVE_DESKTOP_PAGES.has(k));
               const tipText = locked ? `${label} · coming in a future release` : label;
               return (
                 <button
@@ -128,7 +133,7 @@ export function Sidebar() {
                   title={!collapsed && locked ? "Coming in a future release" : undefined}
                   aria-label={collapsed ? tipText : undefined}
                   aria-current={on ? "page" : undefined}
-                  onClick={() => go(k)}
+                  onClick={() => go(k, k === "scan" ? rememberedScanFilter() : undefined)}
                   onMouseEnter={showTip(tipText)}
                   onMouseLeave={hideTip}
                   onFocus={showTip(tipText)}

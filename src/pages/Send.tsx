@@ -271,8 +271,8 @@ function Send() {
 }
 
 export const sendPage: PageDef = {
-  title: "Send Files",
-  sub: "Send files or a whole folder to a paired computer nearby. Transfers are encrypted and verified.",
+  title: "Transfers",
+  sub: "Send files, accept incoming requests, follow active transfers and review what was sent or received.",
   spec: {
     purpose:
       "Desktop-to-desktop transfer wizard. The receiver must approve; the file is checked with a checksum after it arrives.",

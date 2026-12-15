@@ -28,6 +28,17 @@ export const PROTOTYPE_FILE_KINDS: Record<FileType, FileKind> = {
   doc: "document", img: "image", vid: "video", aud: "audio", zip: "archive", code: "code", other: "other",
 };
 
+/** Category colours, shared by Overview's storage bar and Organize's category chips. */
+export const KIND_COLORS: Record<FileKind, string> = {
+  document: "var(--info)",
+  image: "var(--ok)",
+  video: "var(--warn)",
+  audio: "color-mix(in srgb, var(--acc) 70%, var(--info))",
+  archive: "var(--err)",
+  code: "color-mix(in srgb, var(--ok) 50%, var(--info))",
+  other: "var(--ink3)",
+};
+
 export function inferFileKind(name: string): FileKind {
   const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() : "";
   if (["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp"].includes(ext ?? "")) return "image";

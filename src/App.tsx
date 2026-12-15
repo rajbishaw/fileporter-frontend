@@ -3,6 +3,9 @@ import { isProductionApp } from "./backend/build";
 import { useEffect, useRef } from "react";
 import { bootstrapBackend } from "./backend/bootstrap";
 import { isDesktop } from "./backend/call";
+import { isOrganizePage } from "./lib/navigation";
+import { ScopeGate } from "./components/ScopeGate";
+import { startKnownScans } from "./backend/knownScans";
 import { ModalHost } from "./components/ModalHost";
 import { PageHeader, SpecPanel } from "./components/PageChrome";
 import { Sidebar } from "./components/Sidebar";
@@ -23,21 +26,41 @@ import { LiveCategories } from "./pages/LiveCategories";
 import { LiveScan } from "./pages/LiveScan";
 import { LiveSettings } from "./pages/LiveSettings";
 import { LiveDevices } from "./pages/LiveDevices";
-import { LiveSend } from "./pages/LiveSend";
-import { LiveTransfers } from "./pages/LiveTransfers";
+import { TransfersWorkspace } from "./pages/TransfersWorkspace";
 import { LiveDuplicates } from "./pages/LiveDuplicates";
 import { LiveRules } from "./pages/LiveRules";
+import { LiveStorage } from "./pages/LiveStorage";
 import { AppProvider, useApp } from "./state/AppContext";
 import { SharingProvider } from "./state/SharingContext";
 
 function PageContent() {
-  const { state } = useApp();
+  const { state, go } = useApp();
+  // Clean up is a single page now; old jumps to its removed tabs land on Scan's matching view.
+  useEffect(() => {
+    if (!isDesktop()) return;
+    if (state.page === "duplicates") go("scan", { focus: "duplicates" });
+    else if (state.page === "categories") go("scan", { focus: "organise" });
+  }, [state.page, go]);
   const settingsOpened = useRef(false);
+  const visited = useRef(new Set<string>());
   if (state.page === "settings") settingsOpened.current = true;
+  const organize = isDesktop() && isOrganizePage(state.page);
+  const cleanupScope = state.scopes.cleanup;
+  if (organize) visited.current.add(state.page);
   return (
     <>
-      {state.page !== "settings" && !(isDesktop() && state.page === "categories") && <ActivePageContent />}
-      {isDesktop() && <div hidden={state.page !== "categories"}><LiveCategories /></div>}
+      {state.page !== "settings" && !organize && <ActivePageContent />}
+      {/* Clean up: one shared scope for Scan, Plan and Duplicates. Tabs stay mounted once opened, so each keeps its own
+          filters, selection and progress; a new scope remounts them so no result from the previous scope can show. */}
+      {isDesktop() && (organize || cleanupScope) && <div className="org-ws" hidden={!organize}>
+        <ScopeGate workspace="cleanup">
+          <div key={cleanupScope ? `${cleanupScope.kind}:${cleanupScope.folderId ?? ""}` : "none"}>
+            {visited.current.has("scan") && <div className="org-pane" hidden={state.page !== "scan"}><LiveScan /></div>}
+            <div className="org-pane" hidden={state.page !== "categories"}><LiveCategories /></div>
+            {visited.current.has("duplicates") && <div className="org-pane" hidden={state.page !== "duplicates"}><LiveDuplicates /></div>}
+          </div>
+        </ScopeGate>
+      </div>}
       {settingsOpened.current && (
         <div className="page-transition" hidden={state.page !== "settings"}>
           {isDesktop() ? <LiveSettings /> : <SettingsBody />}
@@ -58,7 +81,7 @@ function ActivePageContent() {
   const Body = page.Body;
 
   if (isDesktop()) {
-    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" ? LiveSend : state.page === "transfers" ? LiveTransfers : null;
+    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "storage" ? LiveStorage : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" || state.page === "transfers" ? TransfersWorkspace : null;
     return (
       <div key={state.page} className="page-transition">
         {LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}
@@ -113,6 +136,7 @@ function Shell() {
     bootstrapBackend().then(
       ({ ping, capabilities, settings }) => {
         if (!active) return;
+        startKnownScans();
         update((s) => {
           s.backend = { ping, capabilities };
           s.pathMode = settings.pathDisplayMode;

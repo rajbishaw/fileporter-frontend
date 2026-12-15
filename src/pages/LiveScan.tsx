@@ -4,21 +4,23 @@ import type { FileDetail } from "@bindings/FileDetail";
 import type { FileItem } from "@bindings/FileItem";
 import type { FileKind } from "@bindings/FileKind";
 import type { FileSortKey } from "@bindings/FileSortKey";
-import type { GrantedFolder } from "@bindings/GrantedFolder";
 import { api } from "../backend/api";
-import { isAppError } from "../backend/call";
+import { isAppError, toAppError } from "../backend/call";
 import { onBackendEvent, track } from "../backend/events";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search, SlidersHorizontal, X } from "lucide-react";
+import { forgetScan } from "../backend/knownScans";
+import { useScope } from "../state/scope";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Copy, Filter, FolderInput, FolderOpen, HardDrive, Info, RefreshCw, Search, SlidersHorizontal, X, XCircle } from "lucide-react";
 import type { CleanupAction } from "@bindings/CleanupAction";
 import { hasCommand } from "../backend/features";
-import { FileListView } from "../components/FileListView";
+import { DupDetails, DupItem, DupItemList, StatusMark, type DupTone } from "../components/DuplicateParts";
+import { cx } from "../lib/cx";
+import { useOrganizeCounts } from "../backend/organizeCounts";
 import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
 import { PlanCard, PlanStatus, usePlanFlow } from "./LivePlan";
 import { FilePreview } from "../components/FileVisuals";
-import { EmptyBox } from "../components/ui";
 import { fmt } from "../lib/format";
-import { CATEGORY_LABELS, createThumbnailLoader, fileDate, fileType, inferFileKind } from "../lib/categoryFiles";
-import { FOCUS_LABELS, LARGE_FILE_BYTES, type OrganizeFocus, type ScanFilter } from "../lib/navigation";
+import { CATEGORY_LABELS, KIND_COLORS, createThumbnailLoader, fileDate, fileType, inferFileKind } from "../lib/categoryFiles";
+import { FOCUS_LABELS, LARGE_FILE_BYTES, withContextSort, type OrganizeFocus, type ScanFilter } from "../lib/navigation";
 import type { DuplicateGroup } from "@bindings/DuplicateGroup";
 import type { PlannedAction } from "@bindings/PlannedAction";
 import { useApp } from "../state/AppContext";
@@ -28,8 +30,9 @@ function errorOf(error: unknown): AppError {
 }
 
 export function LiveScan() {
-  const { state, update, announce, consumeShortcut, go, setScanFilter } = useApp();
+  const { state, update, consumeShortcut, setScanFilter } = useApp();
   const scan = state.liveScan;
+  const scope = useScope("cleanup");
   const searchRef = useRef<HTMLInputElement>(null);
   const chooseFolderRef = useRef<HTMLButtonElement>(null);
   const retryNewFolder = useRef(false);
@@ -39,12 +42,16 @@ export function LiveScan() {
   const [error, setError] = useState<AppError | null>(null);
   const [startError, setStartError] = useState<AppError | null>(null);
   const [query, setQuery] = useState("");
-  const focus = state.scanFilter?.focus;
-  const kind: FileKind | "" = state.scanFilter?.kind ?? "";
+  // Kept while another Organize tab is shown (the app filter is cleared there), so this tab keeps its list.
+  const heldFilter = useRef(state.scanFilter);
+  if (state.page === "scan") heldFilter.current = state.scanFilter;
+  const scanFilter = heldFilter.current;
+  const focus = scanFilter?.focus;
+  const kind: FileKind | "" = scanFilter?.kind ?? "";
   // Type, sort and Overview context live in one URL-backed filter, so they never disagree.
-  const sort: FileSortKey = state.scanFilter?.sort ?? "name";
-  const descending = !!state.scanFilter?.descending && sort !== "largest";
-  const patchFilter = (patch: ScanFilter) => setScanFilter({ ...state.scanFilter, ...patch });
+  const sort: FileSortKey = scanFilter?.sort ?? "name";
+  const descending = !!scanFilter?.descending && sort !== "largest";
+  const patchFilter = (patch: ScanFilter) => setScanFilter({ ...scanFilter, ...patch });
   const setKind = (value: FileKind | "") => patchFilter({ kind: value || undefined });
   const setSort = (value: FileSortKey) => patchFilter({ sort: value });
   const setDescending = (value: boolean) => patchFilter({ descending: value });
@@ -54,8 +61,6 @@ export function LiveScan() {
   const [nextCursor, setNextCursor] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<FileDetail | null>(null);
-  const [folders, setFolders] = useState<GrantedFolder[]>([]);
-  const [folderId, setFolderId] = useState("");
   const [includeHidden, setIncludeHidden] = useState(false);
   const [total, setTotal] = useState<number>();
   const [minMb, setMinMb] = useState("");
@@ -70,6 +75,8 @@ export function LiveScan() {
   const [archiveName, setArchiveName] = useState("");
   const [viewSize, setViewSize] = useFileViewSize();
   const cleanup = usePlanFlow(() => { setPicked(new Map()); setListRevision((value) => value + 1); });
+  const organise = usePlanFlow(() => { setConfirmOrganise(false); setListRevision((value) => value + 1); });
+  const [confirmOrganise, setConfirmOrganise] = useState(false);
 
   useEffect(() => {
     if (!detail) return;
@@ -77,24 +84,9 @@ export function LiveScan() {
     detailRef.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [detail]);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([api.scansLatest(), api.foldersList()]).then(([summary, granted]) => {
-      if (!active) return;
-      setFolders(granted);
-      update((s) => {
-        if (!s.liveScan.summary && s.liveScan.status === "idle") {
-          s.liveScan.summary = summary;
-          if (summary) s.liveScan.status = "completed";
-        }
-      });
-    }).catch((e: unknown) => { if (active) setError(errorOf(e)); });
-    return () => { active = false; };
-  }, [update]);
-
   const scanId = scan.summary?.scanId;
   const scanFolderId = scan.summary?.folderId;
-  useEffect(() => { setChangedFolder(null); }, [scanId]);
+  useEffect(() => { setChangedFolder(null); setCursors([undefined]); }, [scanId]);
   useEffect(() => onBackendEvent((event) => {
     if (event.name === "folder://changed" && event.payload.folderId === scanFolderId) setChangedFolder(event.payload.folderId);
   }), [scanFolderId]);
@@ -117,12 +109,77 @@ export function LiveScan() {
     ...(after ? [{ key: "after", label: `After ${after}`, clear: () => { setAfter(""); setCursors([undefined]); } }] : []),
     ...(before ? [{ key: "before", label: `Before ${before}`, clear: () => { setBefore(""); setCursors([undefined]); } }] : []),
   ];
+  const counts = useOrganizeCounts(scanId, state.backend?.ping);
+  const [kindCounts, setKindCounts] = useState<Map<FileKind, number> | null>(null);
+  useEffect(() => {
+    if (!scanId || scan.status === "scanning") return;
+    let active = true;
+    api.categoriesSummary({ scanId }).then((rows) => { if (active) setKindCounts(new Map(rows.map((row) => [row.kind, row.fileCount]))); })
+      .catch(() => { if (active) setKindCounts(null); });
+    return () => { active = false; };
+  }, [scanId, scan.status, listRevision]);
+  /** Exact per-type totals of the organise plan, so counts match the "To organise" filter. */
+  const [organiseKinds, setOrganiseKinds] = useState<Map<FileKind, { count: number; bytes: number }> | null>(null);
+  useEffect(() => {
+    setOrganiseKinds(null);
+    if (focus !== "organise" || !scanId || scan.status === "scanning") return;
+    let active = true;
+    const kinds = ["document", "image", "video", "audio", "archive", "code", "other"] as const;
+    Promise.all(kinds.map((k) => api.categorizePreview({ scanId, kinds: [k] }).then((plan) => [k, { count: plan.actionCount, bytes: plan.totalBytes }] as const)))
+      .then((rows) => { if (active) setOrganiseKinds(new Map(rows)); })
+      .catch(() => { if (active) setOrganiseKinds(null); });
+    return () => { active = false; };
+  }, [focus, scanId, scan.status, listRevision]);
+  const typeCount = (value: FileKind) => focus === "organise" ? organiseKinds?.get(value)?.count : focus ? undefined : kindCounts?.get(value);
   const loadThumbnail = useMemo(() => createThumbnailLoader((id) => api.filesThumbnail({ id })), [scanId]);
   const cursor = cursors[cursors.length - 1];
-  useEffect(() => { setCursors([undefined]); setPicked(new Map()); }, [focus, kind]);
+  useEffect(() => { setCursors([undefined]); setPicked(new Map()); setConfirmOrganise(false); }, [focus, kind]);
   useEffect(() => { setCursors([undefined]); }, [sort, descending]);
   const grouped = focus === "duplicates" || focus === "organise";
   const focusList = useFocusFiles(grouped ? focus : undefined, scan.status === "scanning" ? undefined : scanId, listRevision);
+  const organiseRoot = useMemo(() => {
+    const first = focusList.data?.destinations.values().next().value;
+    return first ? tildeDir(tildeDirRaw(first)) : "";
+  }, [focusList.data]);
+  const organiseFiles = useMemo(() => (focusList.data?.groups[0]?.files ?? []).filter((file) => !kind || file.fileKind === kind), [focusList.data, kind]);
+  const organiseLoaded = useMemo(() => ({ count: organiseFiles.length, bytes: organiseFiles.reduce((sum, file) => sum + file.sizeBytes, 0) }), [organiseFiles]);
+  const organiseTotal = organiseKinds ? (kind ? organiseKinds.get(kind) : [...organiseKinds.values()].reduce((sum, v) => ({ count: sum.count + v.count, bytes: sum.bytes + v.bytes }), { count: 0, bytes: 0 })) : undefined;
+  const organiseFolders = useMemo(() => {
+    const byFolder = new Map<string, { path: string; name: string; kind: FileKind; count: number; bytes: number }>();
+    for (const file of organiseFiles) {
+      const to = focusList.data?.destinations.get(file.id);
+      if (!to) continue;
+      const path = tildeDirRaw(to);
+      const entry = byFolder.get(path) ?? { path, name: path.split(/[\\/]/).pop() || path, kind: file.fileKind, count: 0, bytes: 0 };
+      entry.count++; entry.bytes += file.sizeBytes;
+      byFolder.set(path, entry);
+    }
+    return [...byFolder.values()].sort((a, b) => b.count - a.count);
+  }, [organiseFiles, focusList.data]);
+  /** Runs the duplicate check for this location in place, then reloads the list. */
+  const [dupCheck, setDupCheck] = useState<{ done: number; total?: number } | null>(null);
+  const checkDuplicates = async () => {
+    if (!scanId || dupCheck) return;
+    setDupCheck({ done: 0 });
+    try {
+      const { operationId } = await api.duplicatesFind({ scanId });
+      let stop = () => {};
+      stop = track(operationId, (event) => {
+        if (event.name === "op://progress") setDupCheck({ done: event.payload.completed, total: event.payload.total });
+        if (event.name === "op://completed") { setDupCheck(null); setListRevision((value) => value + 1); queueMicrotask(() => stop()); }
+      });
+    } catch (e) { setDupCheck(null); setError(errorOf(e)); }
+  };
+  /** Applies the organise plan shown here — only the chosen type when a type is selected. */
+  const applyOrganise = async () => {
+    if (!scanId) return;
+    if (!kind && focusList.data?.planId) { await organise.applyPlan(focusList.data.planId); return; }
+    try {
+      const plan = await api.categorizePreview({ scanId, ...(kind ? { kinds: [kind] } : {}) });
+      if (plan.needsReplaceConfirmation) { organise.setError({ code: "E_INVALID_INPUT", message: "Some moves would replace existing files. Set name clashes to “Keep both” in Settings and try again.", retryable: false } as AppError); return; }
+      await organise.applyPlan(plan.planId);
+    } catch (e) { organise.setError(toAppError(e)); }
+  };
   useEffect(() => {
     if (!scanId || scan.status === "scanning" || grouped) return;
     let active = true;
@@ -145,18 +202,13 @@ export function LiveScan() {
         if (failure.code === "E_INVALID_INPUT" && cursor) {
           setCursors([undefined]);
         } else if (failure.code === "E_NOT_FOUND") {
-          api.scansLatest().then((latest) => {
-            if (!active) return;
-            if (latest?.scanId === scanId) {
-              setError(failure);
-              return;
-            }
-            update((s) => {
-              s.liveScan.summary = latest;
-              s.liveScan.status = latest ? "completed" : "idle";
-            });
-            setCursors([undefined]);
-          }).catch((latestError: unknown) => { if (active) setError(errorOf(latestError)); });
+          // The backend no longer has this scan: forget it so the scope asks to index the folder again.
+          forgetScan(scanId);
+          update((s) => {
+            if (s.liveScan.summary?.scanId !== scanId) return;
+            s.liveScan.summary = null;
+            s.liveScan.status = "idle";
+          });
         } else setError(failure);
       }
     }).finally(() => { if (active) setLoading(false); });
@@ -222,71 +274,17 @@ export function LiveScan() {
     return () => window.removeEventListener("keydown", onKey);
   }, [picked.size, cleanup.plan]);
 
-  const follow = (operationId: string) => {
-    update((s) => {
-      s.liveScan.operationId = operationId;
-      s.liveScan.status = "scanning";
-      s.liveScan.error = null;
-      s.liveScan.progress = null;
-    });
-    let stop = () => {};
-    stop = track(operationId, (event) => {
-      if (event.name === "scan://progress") {
-        update((s) => {
-          if (s.liveScan.operationId === operationId) s.liveScan.progress = event.payload;
-        });
-      } else if (event.name === "scan://completed") {
-        update((s) => {
-          if (s.liveScan.operationId !== operationId) return;
-          s.liveScan.summary = event.payload.summary;
-          s.liveScan.status = "completed";
-          s.liveScan.operationId = null;
-          s.liveScan.skipped = event.payload.skippedEntries;
-        });
-        announce(`Scan complete. ${event.payload.summary.filesScanned} files.`);
-        queueMicrotask(() => stop());
-      } else if (event.name === "op://completed" && event.payload.status !== "completed") {
-        update((s) => {
-          if (s.liveScan.operationId !== operationId) return;
-          s.liveScan.status = event.payload.status === "cancelled" ? "cancelled" : "failed";
-          s.liveScan.error = event.payload.error ?? null;
-          s.liveScan.operationId = null;
-        });
-        announce(`Scan ${event.payload.status}.`);
-        queueMicrotask(() => stop());
-      }
-    });
-    setCursors([undefined]);
-  };
-
+  /** New folder → the shared scope picker; otherwise rescans the scope's folder. Scan state lives in the scope model. */
   const start = async (chooseNewFolder = false, rescanId?: string) => {
     if (busy || scan.status === "scanning") return;
     setBusy(true);
     setError(null);
     setStartError(null);
     try {
-      let selectedId = rescanId ?? (chooseNewFolder ? "" : folderId);
-      retryNewFolder.current = !selectedId;
-      if (!selectedId) {
-        const { folder } = await api.foldersGrant({ title: "Choose a folder to scan" });
-        if (!folder) return;
-        selectedId = folder.id;
-        setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
-      }
-      setFolderId(selectedId);
-      retryNewFolder.current = false;
-      const { operationId } = await api.filesScan({ folderId: selectedId, includeHidden });
-      follow(operationId);
-    } catch (e) {
-      const failure = errorOf(e);
-      const details = failure.details;
-      if (failure.code === "E_INVALID_INPUT" && details && typeof details === "object" &&
-          !Array.isArray(details) && typeof details.operationId === "string") {
-        follow(details.operationId);
-      } else {
-        setError(failure);
-        setStartError(failure);
-      }
+      const folderId = rescanId ?? scan.summary?.folderId;
+      retryNewFolder.current = chooseNewFolder || !folderId;
+      const failure = retryNewFolder.current ? (await scope.pickFolder()).error : await scope.scan(folderId!, includeHidden);
+      if (failure) { setError(failure); setStartError(failure); }
     } finally {
       setBusy(false);
     }
@@ -302,9 +300,8 @@ export function LiveScan() {
   }, [state.shortcutRequest, state.page, scan.status, consumeShortcut]);
 
   const cancel = async () => {
-    if (!scan.operationId) return;
     try {
-      await api.filesCancel({ operationId: scan.operationId });
+      await scope.cancel();
     } catch (e) {
       setError(errorOf(e));
     }
@@ -318,173 +315,254 @@ export function LiveScan() {
     }
     return [scan.summary?.folderName, ...file.location, file.name].filter(Boolean).join(" › ");
   };
-  const fileList = (files: FileItem[], describe?: (file: FileItem) => ReactNode) => (
-    <FileListView revision={scanId ?? ""} load={loadThumbnail} selector={false} items={files.map((file) => ({
-      file: { id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
-        path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
-        thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined },
-      collapsePath: true,
-      description: describe?.(file),
-      selected: picked.has(file.id),
-      selectionDisabled: !!cleanup.operationId,
-      onSelect: (on: boolean) => setPicked((previous) => { const next = new Map(previous); if (on) next.set(file.id, file); else next.delete(file.id); return next; }),
-      actions: <><button className="btn sm" onClick={(event) => { infoButtonRef.current = event.currentTarget; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); }}>Info</button>
-        <button className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button></>,
-    }))} />
-  );
   const showError = error ?? scan.error;
   const percentage = scan.progress?.total
     ? Math.min(100, (scan.progress.filesScanned / scan.progress.total) * 100)
     : undefined;
-  return (
-    <>
-      {showError && (
-        <div className="banner err" role="alert">
-          <div>
-            <b>{showError.code === "E_INTERNAL" ? "An unexpected error occurred." : showError.message}</b>
-            <div className="small">{showError.code}</div>
-            {showError.code === "E_PERMISSION_DENIED" && <div className="small">Check folder permissions in your operating system settings.</div>}
-            {showError.retryable && (showError === startError || showError === scan.error) && <button className="btn sm" disabled={busy || scan.status === "scanning"} onClick={() => { void start(retryNewFolder.current); }}>Try again</button>}
-          </div>
-        </div>
-      )}
-      {scan.status !== "scanning" && <div className="row mb-3">
-        <label htmlFor="scan-folder">Folder</label>
-        <select id="scan-folder" value={folderId} disabled={busy} onChange={(e) => {
-          if (e.target.value === "__new_folder__") void start(true);
-          else setFolderId(e.target.value);
-        }}>
-          <option value="" disabled>Select a saved folder…</option>
-          <option value="__new_folder__">Choose a new folder…</option>
-          {folders.map((folder) => <option key={folder.id} value={folder.id} disabled={!folder.available}>{folder.displayName}{!folder.available ? " (unavailable)" : ""}</option>)}
-        </select>
-        <label className="row"><input type="checkbox" checked={includeHidden} onChange={(e) => setIncludeHidden(e.target.checked)} /> Include hidden files</label>
+  const scanning = scan.status === "scanning";
+  const summary = scan.summary;
+  const fileManager = state.backend?.capabilities.fileManagerLabel ?? "file manager";
+  const togglePick = (file: FileItem, on: boolean) => setPicked((previous) => { const next = new Map(previous); if (on) next.set(file.id, file); else next.delete(file.id); return next; });
+  const openInfo = (file: FileItem, button: HTMLButtonElement) => { infoButtonRef.current = button; api.filesGetMetadata({ id: file.id }).then(setDetail).catch((e: unknown) => setError(errorOf(e))); };
+  const allShown = visibleItems.length > 0 && visibleItems.every((file) => picked.has(file.id));
+  const someShown = visibleItems.some((file) => picked.has(file.id));
+  const selectShown = (on: boolean) => setPicked((previous) => { const next = new Map(previous); visibleItems.forEach((file) => { if (on) next.set(file.id, file); else next.delete(file.id); }); return next; });
+  const preview = (file: FileItem) => <FilePreview load={loadThumbnail} file={{ id: file.id, name: file.name, kind: file.fileKind, size: file.sizeBytes,
+    path: displayPath(file), modifiedAt: file.modifiedAt, placeholder: file.isPlaceholder, symlink: file.isSymlink,
+    thumbnailId: ["image", "video", "document"].includes(file.fileKind) && !file.isPlaceholder && !file.isSymlink ? file.id : undefined }} />;
+  const flagsOf = (file: FileItem, extra?: ReactNode) => <>
+    {extra}
+    {focus !== "large" && file.sizeBytes >= LARGE_FILE_BYTES && <span className="chip err">Large</span>}
+    {file.isPlaceholder && <span className="chip mute">Cloud file</span>}
+    {file.isSymlink && <span className="chip mute">Link</span>}
+  </>;
+  const detailsOf = (file: FileItem) => <div className="scn-file-details">
+    <DupDetails rows={[["Location", displayPath(file), "path"], ["Modified", fileDate(file.modifiedAt)], ["Kind", fileType(file.name)],
+      ...(file.isPlaceholder ? [["Storage", "Cloud file, not downloaded"] as [string, string]] : []),
+      ...(file.isSymlink ? [["Link", "Symbolic link"] as [string, string]] : [])]} />
+    <div className="scn-file-actions">
+      <button type="button" className="btn sm" onClick={(event) => openInfo(file, event.currentTarget)}><Info size={12} aria-hidden="true" /> More info</button>
+      <button type="button" className="btn sm" onClick={() => { api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}><FolderOpen size={12} aria-hidden="true" /> Show in {fileManager}</button>
+    </div>
+  </div>;
+  const fileRows = (files: FileItem[], describe?: (file: FileItem) => ReactNode, withHead = true) => viewSize === "large" ? (
+    <DupItemList size="large">
+      {files.map((file) => <DupItem key={file.id} name={file.name} selectLabel={`Select ${file.name}`} selected={picked.has(file.id)} disabled={!!cleanup.operationId}
+        onSelect={(on) => togglePick(file, on)} status={<span className="scn-flags">{flagsOf(file, describe?.(file))}</span>}
+        sub={<span title={file.path}>{tildeDir(file.path)}</span>} preview={preview(file)}
+        size={fmt(file.sizeBytes)} date={file.modifiedAt ? fileDate(file.modifiedAt) : undefined} details={detailsOf(file)} />)}
+    </DupItemList>
+  ) : (
+    <div className={`scn-table scn-${viewSize}`} role="table" aria-label="Files">
+      {withHead && <div className="scn-tr scn-th" role="row">
+        <span role="columnheader" className="scn-td-check">
+          <input type="checkbox" aria-label={grouped ? "Select every file shown" : "Select every file on this page"} checked={allShown} disabled={!visibleItems.length}
+            ref={(input) => { if (input) input.indeterminate = someShown && !allShown; }} onChange={(e) => selectShown(e.target.checked)} />
+        </span>
+        <span role="columnheader">Name</span><span role="columnheader" className="scn-td-loc">Location</span>
+        <span role="columnheader" className="scn-td-size">Size</span><span role="columnheader" className="scn-td-date">Modified</span>
+        <span role="columnheader" className="scn-td-flags">{focus === "organise" ? "Moves to" : "Flags"}</span><span role="columnheader" aria-label="Details" />
       </div>}
-      {scan.status === "scanning" && (
-        <div className="card">
-          <div className="row"><span className="spin"></span><b>Scanning…</b></div>
-          <p className="small muted">
-            {scan.progress?.filesScanned ?? 0} files · {scan.progress?.foldersScanned ?? 0} folders
-          </p>
-          <div className={`bar my-3${percentage === undefined ? " indeterminate" : ""}`} role="progressbar" aria-label="Scan progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage === undefined ? undefined : Math.round(percentage)}>
-            <i style={percentage === undefined ? undefined : { width: `${percentage}%` }}></i>
-          </div>
-          <button className="btn" onClick={() => { void cancel(); }}>Cancel scan</button>
+      {files.map((file) => <ScanRow key={file.id} file={file} selected={picked.has(file.id)} disabled={!!cleanup.operationId}
+        onSelect={(on) => togglePick(file, on)} preview={preview(file)} location={tildeDir(file.path)}
+        flags={flagsOf(file, describe?.(file))} details={detailsOf(file)} />)}
+    </div>
+  );
+  const status: { tone: DupTone; label: string } = scanning ? { tone: "info", label: "Scanning" }
+    : scan.status === "failed" ? { tone: "err", label: "Last scan failed" }
+    : scan.status === "cancelled" ? { tone: "warn", label: "Scan cancelled" }
+    : stale ? { tone: "warn", label: "Out of date" } : { tone: "ok", label: "Up to date" };
+  const focusCounts: Record<OrganizeFocus, number | undefined> = { organise: counts.organise, duplicates: counts.duplicateFiles, large: counts.large };
+  const sizeFilters = activeFilters.filter((filter) => filter.key === "min" || filter.key === "max").length;
+  const dateFilters = activeFilters.length - sizeFilters;
+  return (
+    <div className="scn-page">
+      {showError && (
+        <div className="scn-note err" role="alert">
+          <XCircle size={14} aria-hidden="true" />
+          <span><b>{showError.code === "E_INTERNAL" ? "Something unexpected went wrong." : showError.message}</b>
+            {showError.code === "E_PERMISSION_DENIED" && " Check folder permissions in your system settings."}
+            <span className="scn-code">{showError.code}</span></span>
+          {showError.retryable && (showError === startError || showError === scan.error) && <button className="btn sm" disabled={busy || scanning} onClick={() => { void start(retryNewFolder.current); }}>Try again</button>}
         </div>
       )}
-      {scan.status === "cancelled" && <div className="banner warn">Scan cancelled. Previous results are retained.</div>}
-      {scan.status === "failed" && !scan.error && <div className="banner err" role="alert">Scan failed. Check the application logs.</div>}
-      {scan.status !== "scanning" && !scan.summary && (
-        <EmptyBox icon="🔍" title="Scan a folder to get started" text="Choose a folder using the native picker.">
-          <button ref={chooseFolderRef} className="btn pri" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Choose folder…"}</button>
-        </EmptyBox>
-      )}
-      {scan.status !== "scanning" && scan.summary && (
-        <>
-          <div className="banner ok">
-            <div>
-              <b>{scan.summary.folderName}</b> · {scan.summary.filesScanned} files · {fmt(scan.summary.totalBytes)}
-              {scan.skipped > 0 && ` · ${scan.skipped} entries skipped`}
-            </div>
+
+      {/* Folder bar: folder, scan status, then find / sort / view / rescan */}
+      {(summary || scanning) ? <section className="scn-bar" aria-label="Folder and scan status">
+        {scanning ? <div className="scn-bar-status scanning">
+          <span className="spin" aria-hidden="true" />
+          <span><b>Scanning{summary ? "" : "…"}</b> {(scan.progress?.filesScanned ?? 0).toLocaleString()} files · {(scan.progress?.foldersScanned ?? 0).toLocaleString()} folders so far</span>
+          <div className={`scn-progress${percentage === undefined ? " indeterminate" : ""}`} role="progressbar" aria-label="Scan progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage === undefined ? undefined : Math.round(percentage)}>
+            <i style={percentage === undefined ? undefined : { width: `${percentage}%` }} />
           </div>
-          {stale && <div className="banner warn" role="status">Files changed since this scan. <button className="btn sm" disabled={busy} onClick={() => { void start(false, scan.summary!.folderId); }}>Rescan</button></div>}
-          <div className="org-toolbar" role="toolbar" aria-label="Find and sort files">
-            <label className="org-search">
-              <Search size={14} aria-hidden="true" />
-              <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search by name…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
-            </label>
-            <select aria-label="Filter by type" value={kind} onChange={(e) => { setKind(e.target.value as FileKind | ""); setCursors([undefined]); }}>
-              <option value="">All types</option>
-              {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
-            </select>
-            <div className="org-sort">
-              <select aria-label="Sort files" value={sort} onChange={(e) => setSort(e.target.value as FileSortKey)}>
+        </div> : <>
+          <span className="scn-bar-status">
+            {summary && <>Scanned {agoText(summary.finishedAt)} · {summary.filesScanned.toLocaleString()} files · {fmt(summary.totalBytes)}</>}
+            {status.tone !== "ok" && <StatusMark tone={status.tone}>{status.label}</StatusMark>}
+          </span>
+        </>}
+        <span className="flex-1" />
+        {!scanning && summary && <>
+          <label className="scn-search">
+            <Search size={14} aria-hidden="true" />
+            <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search files…" value={query} onChange={(e) => { setQuery(e.target.value); setCursors([undefined]); }} />
+          </label>
+          <div className="scn-sort">
+            <label className="dup-select" htmlFor="scn-sort">
+              <span>Sort</span>
+              <select id="scn-sort" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as FileSortKey)}>
                 {([["name", "Name"], ["kind", "Type"], ["size", "Size"], ["modified", "Date modified"], ["location", "Location"], ["largest", focus === "duplicates" ? "Most space to free" : "Largest first"]] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
-              <button type="button" className="org-icon-btn" disabled={sort === "largest"} aria-label={descending ? "Sorted descending; switch to ascending" : "Sorted ascending; switch to descending"} title={descending ? "Descending" : "Ascending"}
-                onClick={() => setDescending(!descending)}>
-                {descending ? <ArrowDownWideNarrow size={15} aria-hidden="true" /> : <ArrowUpNarrowWide size={15} aria-hidden="true" />}
-              </button>
-            </div>
-            <button type="button" className={`org-filter-btn${filtersOpen ? " on" : ""}`} aria-expanded={filtersOpen} aria-controls="org-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-              <SlidersHorizontal size={14} aria-hidden="true" /> Filters{activeFilters.length > 0 && <span className="org-badge">{activeFilters.length}</span>}
+              <ChevronDown size={12} aria-hidden="true" />
+            </label>
+            <button type="button" className="dup-ctl scn-dir" disabled={sort === "largest"} aria-label={descending ? "Sorted descending; switch to ascending" : "Sorted ascending; switch to descending"} title={descending ? "Descending" : "Ascending"}
+              onClick={() => setDescending(!descending)}>
+              {descending ? <ArrowDownWideNarrow size={14} aria-hidden="true" /> : <ArrowUpNarrowWide size={14} aria-hidden="true" />}
             </button>
-            <span className="flex-1"></span>
-            <FileViewSelector size={viewSize} onChange={setViewSize} />
-            <button className="btn sm" disabled={busy} onClick={() => { void start(); }}>{folderId ? "Scan selected folder" : "Scan another folder"}</button>
           </div>
-          <div id="org-filters" className={`org-filters${filtersOpen ? " open" : ""}`} hidden={!filtersOpen}>
-            <label>Size from <span className="org-unit"><input type="number" min={0} aria-label="Minimum size in MB" value={minMb} onChange={(e) => { setMinMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
-            <label>to <span className="org-unit"><input type="number" min={0} aria-label="Maximum size in MB" value={maxMb} onChange={(e) => { setMaxMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
-            <label>Modified after <input type="date" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
-            <label>before <input type="date" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
+          <button type="button" className={cx("dup-ctl", filtersOpen && "on")} aria-expanded={filtersOpen} aria-controls="org-filters" aria-label="More filters" title="More filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <SlidersHorizontal size={13} aria-hidden="true" /> Filters{activeFilters.length > 0 && <span className="dup-count">{activeFilters.length}</span>}
+          </button>
+          <FileViewSelector size={viewSize} onChange={setViewSize} />
+        </>}
+        {scanning ? <button className="btn sm" onClick={() => { void cancel(); }}>Cancel scan</button> : <>
+          {summary && <button type="button" className="btn sm scn-rescan" disabled={busy} title={`Rescan ${summary.folderName}`}
+            onClick={() => { void start(false, summary.folderId); }}>
+            <RefreshCw size={12} aria-hidden="true" /> Rescan</button>}
+        </>}
+      </section> : null}
+      {!scanning && summary && stale && <div className="scn-note warn" role="status"><i className="scn-dot" aria-hidden="true" /><span>Files have changed since your last scan.</span>
+        <button className="btn sm" disabled={busy} onClick={() => { void start(false, summary.folderId); }}>Rescan</button></div>}
+      {scan.status === "cancelled" && <div className="scn-note" role="status"><span>Scan cancelled. Your previous results are still shown.</span></div>}
+      {scan.status === "failed" && !scan.error && <div className="scn-note err" role="alert"><XCircle size={14} aria-hidden="true" /><span>The scan failed. Check the application logs, then try again.</span></div>}
+
+      {!scanning && summary && (
+        <>
+          <div className={cx("dup-reveal scn-filters-wrap", filtersOpen && "open")} inert={!filtersOpen}><div>
+            <div id="org-filters" className="scn-filters" role="group" aria-label="More filters">
+              <fieldset>
+                <legend>File size{sizeFilters > 0 && <i className="scn-dot on" aria-hidden="true" />}</legend>
+                <label>At least <span className="org-unit"><input type="number" min={0} aria-label="Minimum size in MB" placeholder="0" value={minMb} onChange={(e) => { setMinMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
+                <label>At most <span className="org-unit"><input type="number" min={0} aria-label="Maximum size in MB" placeholder="Any" value={maxMb} onChange={(e) => { setMaxMb(e.target.value); setCursors([undefined]); }} />MB</span></label>
+              </fieldset>
+              <fieldset>
+                <legend>Date modified{dateFilters > 0 && <i className="scn-dot on" aria-hidden="true" />}</legend>
+                <label>After <input type="date" aria-label="Modified after" value={after} onChange={(e) => { setAfter(e.target.value); setCursors([undefined]); }} /></label>
+                <label>Before <input type="date" aria-label="Modified before" value={before} onChange={(e) => { setBefore(e.target.value); setCursors([undefined]); }} /></label>
+              </fieldset>
+              <fieldset>
+                <legend>Next rescan</legend>
+                <label><input type="checkbox" checked={includeHidden} onChange={(e) => setIncludeHidden(e.target.checked)} /> Include hidden files</label>
+              </fieldset>
+              <div className="scn-filter-actions">
+                <button type="button" className="dup-act" disabled={!activeFilters.length} onClick={clearFilters}>Reset</button>
+                <button type="button" className="btn sm" onClick={() => setFiltersOpen(false)}>Done</button>
+              </div>
+            </div>
+          </div></div>
+
+          {/* Categories: one row of chips; focus chips and type chips combine, All files clears both. */}
+          <div className="scn-chips" role="group" aria-label="Show">
+            <button type="button" className={cx("scn-chip", !focus && !kind && "on")} aria-pressed={!focus && !kind} onClick={() => { clearContext(); setCursors([undefined]); }}>
+              All files<span className="scn-chip-n">{summary.filesScanned.toLocaleString()}</span></button>
+            {(["organise", "duplicates", "large"] as const).map((value) => <button key={value} type="button" className={cx("scn-chip", focus === value && "on")} aria-pressed={focus === value}
+              onClick={() => { setScanFilter(focus === value ? { ...scanFilter, focus: undefined } : sort === "name" && !descending ? withContextSort({ ...scanFilter, focus: value, sort: undefined }) : { ...scanFilter, focus: value }); setCursors([undefined]); }}>
+              {value === "organise" ? "To organise" : value === "duplicates" ? "Duplicates" : "Large"}
+              {focusCounts[value] !== undefined && <span className="scn-chip-n">{focusCounts[value]!.toLocaleString()}</span>}</button>)}
+            <label className={cx("dup-select scn-type", kind && "on")} htmlFor="scn-type">
+              {kind && <i className="scn-chip-dot" style={{ background: KIND_COLORS[kind] }} aria-hidden="true" />}
+              <span>Type</span>
+              <select id="scn-type" value={kind} onChange={(e) => { setKind(e.target.value as FileKind | ""); setCursors([undefined]); }}>
+                <option value="">All types</option>
+                {(["document", "image", "video", "audio", "archive", "code", "other"] as const).map((value) => {
+                  const count = typeCount(value);
+                  return <option key={value} value={value}>{CATEGORY_LABELS[value]}{count !== undefined ? ` (${count.toLocaleString()})` : ""}</option>;
+                })}
+              </select>
+              <ChevronDown size={12} aria-hidden="true" />
+            </label>
           </div>
-          {focusLabel && <div key={focusLabel} className="org-focus" role="status">
-            <b>{focusLabel}</b>
-            {focus === "large" && <span className="org-focus-hint">Over {fmt(LARGE_FILE_BYTES)}</span>}
-            <span className="org-focus-count">{listLoading ? "Updating…" : listError || focusCount === undefined ? "" :
-              `Showing ${focusCount.toLocaleString()} matching ${focusCount === 1 ? "file" : "files"}${focus === "duplicates" && !narrowed && focusList.data ? ` in ${focusList.data.groupCount.toLocaleString()} ${focusList.data.groupCount === 1 ? "group" : "groups"}` : ""}${grouped && narrowed && focusList.data?.next ? " among those loaded" : ""}`}</span>
-            <span className="flex-1"></span>
-            {focus === "duplicates" && <button type="button" className="btn sm ghost" onClick={() => go("duplicates")}>Open Duplicates</button>}
-            {focus === "organise" && <button type="button" className="btn sm ghost" onClick={() => go("categories")}>Organise by category…</button>}
-            <button type="button" className="btn sm" onClick={clearContext}><X size={12} aria-hidden="true" /> Clear filter</button>
+
+          {/* Context from Overview and other pages */}
+          {focus && <div key={focusLabel} className="scn-context" role="status">
+            <span className="scn-context-icon" aria-hidden="true">{focus === "large" ? <HardDrive size={15} /> : focus === "duplicates" ? <Copy size={15} /> : focus === "organise" ? <FolderInput size={15} /> : <Filter size={15} />}</span>
+            <div className="scn-context-text">
+              <b>{focus === "organise" ? "Files needing organisation" : focusLabel}{focus && kind ? ` · ${CATEGORY_LABELS[kind]}` : ""}</b>
+              {focus === "organise" && organiseFolders.length > 0 && !listLoading ? <span className="org-into" title="Files keep their names. If a name is taken, both copies are kept. Undo any time from History & Undo.">
+                {organiseTotal ? <>{organiseTotal.count.toLocaleString()} {organiseTotal.count === 1 ? "file" : "files"} · {fmt(organiseTotal.bytes)}</> : <>{organiseLoaded.count.toLocaleString()}{focusList.data?.next ? "+" : ""} {organiseLoaded.count === 1 ? "file" : "files"} · {fmt(organiseLoaded.bytes)}</>}<span className="org-into-arrow" aria-label="move to">→</span>
+                {organiseFolders.map((folder) => <span key={folder.path} className="org-into-folder"><i style={{ background: KIND_COLORS[folder.kind] }} aria-hidden="true" />{organiseRoot && organiseRoot !== "~" ? `${organiseRoot}/` : "~/"}{folder.name}</span>)}
+              </span> :
+              <span>{listLoading ? "Updating…" : listError || focusCount === undefined ? "" :
+                focus === "organise" && !narrowed ? `${focusCount.toLocaleString()} ${focusCount === 1 ? "file" : "files"} could be sorted into category folders.`
+                : focus === "large" ? `${focusCount.toLocaleString()} ${focusCount === 1 ? "file is" : "files are"} over ${fmt(LARGE_FILE_BYTES)}.`
+                : `Showing ${focusCount.toLocaleString()} matching ${focusCount === 1 ? "file" : "files"}${focus === "duplicates" && !narrowed && focusList.data ? ` in ${focusList.data.groupCount.toLocaleString()} ${focusList.data.groupCount === 1 ? "group" : "groups"}` : ""}${grouped && narrowed && focusList.data?.next ? " among those loaded" : ""}.`}</span>}
+            </div>
+            {focus === "organise" && !!focusCount && !organise.operationId && (confirmOrganise
+              ? <span className="row scn-confirm"><span>Move {kind ? `${(organiseKinds?.get(kind)?.count ?? focusCount).toLocaleString()} ${CATEGORY_LABELS[kind].toLowerCase()}` : `${focusCount.toLocaleString()} files`}?</span>
+                <button type="button" className="btn sm pri" disabled={organise.busy} onClick={() => { void applyOrganise(); }}>{organise.busy ? "Starting…" : "Move files"}</button>
+                <button type="button" className="btn sm" onClick={() => setConfirmOrganise(false)}>Cancel</button></span>
+              : <button type="button" className="btn sm pri" onClick={() => setConfirmOrganise(true)}>Apply changes</button>)}
+            <button type="button" className="dup-act" onClick={clearContext}><X size={12} aria-hidden="true" /> Clear filter</button>
           </div>}
-          <div className="org-summary">
-            {!focusLabel && total !== undefined && !error && <span>{loading ? "Updating…" : `${total.toLocaleString()} ${total === 1 ? "file" : "files"}`}</span>}
+          <PlanStatus flow={organise} runningLabel="Organising" />
+
+          {/* 3. File browser */}
+          {(activeFilters.length > 0 || (viewSize === "large" && visibleItems.length > 0 && !listLoading)) && <div className="scn-results">
+            {viewSize === "large" && !listLoading && visibleItems.length > 0 && <label className="scn-select-all"><input type="checkbox" checked={allShown}
+              ref={(input) => { if (input) input.indeterminate = someShown && !allShown; }} onChange={(e) => selectShown(e.target.checked)} /> Select all</label>}
             {activeFilters.map((filter) => <button type="button" key={filter.key} className="org-chip" onClick={filter.clear} aria-label={`Remove filter ${filter.label}`}>{filter.label} <X size={11} aria-hidden="true" /></button>)}
-            {activeFilters.length > 1 && <button type="button" className="btn sm ghost" onClick={clearFilters}>Clear all</button>}
-            <span className="flex-1"></span>
-            {!listLoading && visibleItems.length > 0 && <label className="org-select-all"><input type="checkbox" checked={visibleItems.every((file) => picked.has(file.id))}
-              ref={(input) => { if (input) input.indeterminate = visibleItems.some((file) => picked.has(file.id)) && !visibleItems.every((file) => picked.has(file.id)); }}
-              onChange={(e) => setPicked((previous) => { const next = new Map(previous); visibleItems.forEach((file) => { if (e.target.checked) next.set(file.id, file); else next.delete(file.id); }); return next; })} /> {grouped ? "Select shown" : "Select page"}</label>}
-          </div>
+            {activeFilters.length > 0 && <button type="button" className="dup-act" onClick={clearFilters}>Clear all</button>}
+          </div>}
           <PlanStatus flow={cleanup} runningLabel={cleanupAction === "archive" ? "Archiving" : "Cleaning up"} />
           <PlanCard flow={cleanup} />
-          {grouped && listError && <div className="banner err" role="alert">{listError.message} {listError.retryable !== false && <button className="btn sm" onClick={focusList.reload}>Try again</button>}</div>}
-          {listLoading ? <div className={`file-grid file-grid-${viewSize} org-skeletons`} aria-label="Loading files" role="status">
-            {Array.from({ length: viewSize === "small" ? 8 : 10 }, (_, index) => <div key={index} className="file-card org-skeleton"><div className="file-preview" /><div className="file-card-body"><span /><span /></div></div>)}
+          {grouped && listError && <div className="scn-note err" role="alert"><XCircle size={14} aria-hidden="true" /><span>{listError.message}</span>{listError.retryable !== false && <button className="btn sm" onClick={focusList.reload}>Try again</button>}</div>}
+          {listLoading ? <div className={`dupi-list dupi-${viewSize} scn-skeletons`} aria-label="Loading files" role="status">
+            {Array.from({ length: viewSize === "small" ? 10 : 8 }, (_, index) => <div key={index} className="dupi scn-skeleton"><span className="dupi-main"><span className="dupi-thumb" /><span className="dupi-text"><span /><span /></span></span></div>)}
           </div> : listError ? null : visibleItems.length === 0 ? (
-            <div className="org-empty">
-              <Search size={22} strokeWidth={1.6} aria-hidden="true" />
+            <div className="scn-empty">
+              <Search size={20} strokeWidth={1.6} aria-hidden="true" />
               {narrowed
-                ? <><b>No files match</b><p>Try a different name, type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
+                ? <><b>{query && !kind && !activeFilters.length ? `No files named “${query}”` : "No files match"}</b><p>Try a different name, file type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
                 : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
-                : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" onClick={() => go("duplicates")}>Check for duplicates</button><button className="btn sm" onClick={clearContext}>Show all files</button></span></>
+                : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" disabled={!!dupCheck} onClick={() => { void checkDuplicates(); }}>{dupCheck ? `Checking${dupCheck.total ? ` ${Math.round((dupCheck.done / dupCheck.total) * 100)}%` : ""}…` : "Check for duplicates"}</button><button className="btn sm" onClick={clearContext}>Show all files</button></span></>
                 : focus === "organise" ? <><b>Nothing to organise</b><p>Every file is already in its category folder.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
-                : <><b>This folder has no files</b><p>Scan another folder to browse its files.</p></>}
+                : <><b>This folder has no files</b><p>Choose another folder to browse its files.</p></>}
             </div>
           ) : grouped ? (
             <div className="org-groups">
-              {focusGroups.map((group) => group.group ? <section key={group.id} className="org-group" aria-label={`${group.group.fileCount} identical copies of ${group.files[0]?.name ?? "a file"}`}>
-                <header className="org-group-head">
+              {focusGroups.map((group, groupIndex) => group.group ? <section key={group.id} className="scn-group" aria-label={`${group.group.fileCount} identical copies of ${group.files[0]?.name ?? "a file"}`}>
+                <header className="scn-group-head">
                   <b>{group.group.fileCount.toLocaleString()} copies</b>
                   <span>{fmt(group.group.sizeBytes)} each · {fmt(group.group.recoverableBytes)} reclaimable</span>
                   <span className="org-group-reason" title={group.group.reason}>{group.group.reason}</span>
                 </header>
-                {fileList(group.files, (file) => file.id === group.group?.suggestedKeepId ? <span className="org-keep">Suggested to keep</span> : undefined)}
-              </section> : <div key={group.id}>{fileList(group.files, (file) => {
+                {fileRows(group.files, (file) => file.id === group.group?.suggestedKeepId ? <span className="chip ok">Keep</span> : <span className="chip err">Duplicate</span>, groupIndex === 0)}
+              </section> : <div key={group.id} className="scn-list">{fileRows(group.files, (file) => {
                 const to = focusList.data?.destinations.get(file.id);
-                return to ? <span className="org-dest" title={to}>→ {shortPath(to)}</span> : undefined;
+                return to ? <span className="org-moveto" title={to}><FolderOpen size={13} aria-hidden="true" /><span>{tildeDir(to)}</span></span> : <span className="chip info">To organise</span>;
               })}</div>)}
               {focusList.data?.next && <button type="button" className="btn sm org-more" disabled={focusList.loadingMore} onClick={focusList.more}>{focusList.loadingMore ? "Loading…" : focus === "duplicates" ? "Show more groups" : "Show more files"}</button>}
             </div>
-          ) : fileList(items)}
-          {picked.size > 0 && !cleanup.plan && <div className="org-selbar" role="region" aria-label="Selected files">
+          ) : <div className="scn-list">{fileRows(items)}</div>}
+          {picked.size > 0 && !cleanup.plan && <div className="org-selbar scn-selbar" role="region" aria-label="Selected files">
             <b>{picked.size.toLocaleString()} selected</b>
             <span className="muted small">{fmt([...picked.values()].reduce((sum, file) => sum + file.sizeBytes, 0))}</span>
-            {picked.size === 1 && <button className="btn sm" onClick={() => { const [file] = picked.values(); api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {state.backend?.capabilities.fileManagerLabel ?? "file manager"}</button>}
+            {picked.size === 1 && <button className="dup-act" onClick={() => { const [file] = picked.values(); api.filesReveal({ id: file.id }).catch((e: unknown) => setError(errorOf(e))); }}>Show in {fileManager}</button>}
             <span className="flex-1"></span>
             {hasCommand(state.backend?.ping, "cleanup_preview") && <>
-              <select aria-label="Action for selected files" value={cleanupAction} onChange={(e) => setCleanupAction(e.target.value as CleanupAction)}>
-                <option value="trash">Move to {state.backend?.capabilities.trashLabel ?? "Trash"}</option>
-                <option value="moveToFolder">Move to review folder</option>
-                <option value="archive">Zip into archive</option>
-              </select>
+              <label className="dup-select" htmlFor="scn-action">
+                <select id="scn-action" aria-label="Action for selected files" value={cleanupAction} onChange={(e) => setCleanupAction(e.target.value as CleanupAction)}>
+                  <option value="trash">Move to {state.backend?.capabilities.trashLabel ?? "Trash"}</option>
+                  <option value="moveToFolder">Move to review folder</option>
+                  <option value="archive">Zip into archive</option>
+                </select>
+                <ChevronDown size={12} aria-hidden="true" />
+              </label>
               {cleanupAction === "archive" && <input type="text" aria-label="Archive name" placeholder="Archive name" value={archiveName} onChange={(e) => setArchiveName(e.target.value)} />}
               <button className="btn sm pri" disabled={cleanup.busy || !!cleanup.operationId || (cleanupAction === "archive" && !archiveName.trim())}
                 onClick={() => { if (scanId) void cleanup.preview(() => api.cleanupPreview({ scanId, fileIds: [...picked.keys()], action: cleanupAction, ...(cleanupAction === "archive" ? { archiveName: archiveName.trim() } : {}) })); }}>Preview…</button>
             </>}
-            <button className="btn sm" onClick={() => setPicked(new Map())}>Clear</button>
+            <button className="dup-act" onClick={() => setPicked(new Map())}>Clear</button>
           </div>}
           {detail && <div ref={detailRef} tabIndex={-1} className="file-detail card mt-2">
             <FilePreview key={detail.file.id} large load={loadThumbnail} file={{
@@ -509,21 +587,57 @@ export function LiveScan() {
               }}>Close</button>
             </div>
           </div>}
-          {!grouped && <div className="row mt-2">
-            <button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button>
+          {!grouped && (cursors.length > 1 || nextCursor) && <div className="scn-pager">
+            <button className="dup-ctl" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button>
             <span className="small muted">Page {cursors.length}</span>
-            <button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button>
+            <button className="dup-ctl" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button>
           </div>}
         </>
       )}
-    </>
+    </div>
   );
 }
 
-function shortPath(path: string) {
-  const separator = path.includes("\\") ? "\\" : "/";
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts.length > 2 ? `…${separator}${parts.slice(-2).join(separator)}` : path;
+/** Parent folder of a path, unchanged otherwise. */
+function tildeDirRaw(path: string) {
+  const separator = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+  return path.slice(0, path.lastIndexOf(separator)) || separator;
+}
+
+/** Parent folder of a path, with the home folder shown as ~ (e.g. ~/Downloads/Work). */
+function tildeDir(path: string) {
+  const separator = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+  const dir = path.slice(0, path.lastIndexOf(separator)) || separator;
+  return dir.replace(/^\/Users\/[^/]+|^\/home\/[^/]+|^[A-Za-z]:\\Users\\[^\\]+/, "~");
+}
+
+function agoText(iso: string) {
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(minutes)) return "";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days < 30 ? `${days} d ago` : new Date(iso).toLocaleDateString();
+}
+
+/** One file as a table row: select, icon/thumbnail and name, location, size, modified, flags, details. */
+function ScanRow({ file, selected, disabled, onSelect, preview, location, flags, details }: {
+  file: FileItem; selected: boolean; disabled: boolean; onSelect: (on: boolean) => void;
+  preview: ReactNode; location: string; flags: ReactNode; details: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return <div className={cx("scn-tr", selected && "selected")} role="row">
+    <span className="scn-td-check" role="cell"><input type="checkbox" aria-label={`Select ${file.name}`} checked={selected} disabled={disabled} onChange={(e) => onSelect(e.target.checked)} /></span>
+    <span className="scn-td-name" role="cell"><span className="scn-icon">{preview}</span><span className="scn-name" title={file.name}>{file.name}</span></span>
+    <span className="scn-td-loc" role="cell" title={file.path}>{location}</span>
+    <span className="scn-td-size" role="cell">{fmt(file.sizeBytes)}</span>
+    <span className="scn-td-date" role="cell">{file.modifiedAt ? fileDate(file.modifiedAt) : "—"}</span>
+    <span className="scn-td-flags scn-flags" role="cell">{flags}</span>
+    <span role="cell"><button type="button" className="dupi-more" aria-label={`Details for ${file.name}`} title="Details" aria-expanded={open} onClick={() => setOpen(!open)}><Info size={14} aria-hidden="true" /></button></span>
+    <div className={cx("dup-reveal scn-tr-details", open && "open")} inert={!open}><div>{details}</div></div>
+  </div>;
 }
 
 interface FocusGroup { id: string; files: FileItem[]; group?: DuplicateGroup }

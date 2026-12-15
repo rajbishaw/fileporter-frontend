@@ -77,7 +77,7 @@ function Overview() {
 
 export const overviewPage: PageDef = {
   title: "Overview",
-  sub: "Organize files safely and share them with nearby computers. Every change is previewed first and can be undone.",
+  sub: "Your computer at a glance: access, disk space and what to tidy next.",
   spec: {
     purpose: "Home dashboard. Shows key metrics and the most recent operations.",
     avail: [

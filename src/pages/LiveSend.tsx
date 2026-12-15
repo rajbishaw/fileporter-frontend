@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FileUp, FolderUp, ShieldCheck } from "lucide-react";
 import type { AppError } from "@bindings/AppError";
 import { toAppError } from "../backend/call";
 import { FileListView } from "../components/FileListView";
@@ -54,15 +55,27 @@ export function LiveSend() {
 
       {!send.transferId && step === 1 && <section className="share-panel suggestions-fade" aria-label="Choose files">
         <div className="share-panel-head"><b>What do you want to send?</b><span className="flex-1"></span>
-          <button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("files")); }}>Choose files…</button>
-          <button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("folder")); }}>Choose folder…</button></div>
+          {selection?.items.length ? <>
+            <button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("files")); }}><FileUp size={13} aria-hidden="true" /> Choose files…</button>
+            <button className="btn sm" disabled={busy} onClick={() => { void run(() => selectItems("folder")); }}><FolderUp size={13} aria-hidden="true" /> Choose folder…</button>
+          </> : null}</div>
         {selection?.items.length ? <>
           <div className="share-selection-summary"><b>{selection.items.length.toLocaleString()} {selection.items.length === 1 ? "item" : "items"}</b><span>{fmt(selection.totalBytes)}</span></div>
           <FileListView revision={selection.selectionId ?? "selection"} selector={false} items={selection.items.map((item, index) => ({
             file: { id: String(index), name: item.name, kind: inferFileKind(item.name), size: item.sizeBytes, path: "" },
             folder: item.isFolder, description: item.isFolder ? `${item.fileCount} files` : undefined,
           }))} />
-        </> : <div className="share-empty"><b>No files selected</b><p>Pick files or a whole folder. They’re sent encrypted and checked on arrival.</p></div>}
+        </> : <div className="send-pick">
+          <button type="button" className="send-pick-tile" disabled={busy} onClick={() => { void run(() => selectItems("files")); }}>
+            <span className="send-pick-icon"><FileUp size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+            <b>Choose files</b><span>Pick one or more files</span>
+          </button>
+          <button type="button" className="send-pick-tile" disabled={busy} onClick={() => { void run(() => selectItems("folder")); }}>
+            <span className="send-pick-icon"><FolderUp size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+            <b>Choose a folder</b><span>Send a whole folder</span>
+          </button>
+          <p className="send-pick-note"><ShieldCheck size={12} aria-hidden="true" /> Sent encrypted and checked on arrival.</p>
+        </div>}
         <div className="share-panel-foot"><span className="flex-1"></span><button className="btn pri" disabled={!selection?.selectionId || busy} onClick={() => setStep(2)}>Next: choose a computer →</button></div>
       </section>}
 

@@ -13,7 +13,6 @@ import {
   AppWindow,
   ArrowLeftRight,
   ChartPie,
-  Copy,
   FileSearch,
   FolderCog,
   FolderOpen,
@@ -24,9 +23,7 @@ import {
   QrCode,
   Radar,
   ScanSearch,
-  Send,
   Settings,
-  Shapes,
   Share2,
   Sparkles,
   type LucideIcon,
@@ -127,8 +124,8 @@ export interface NavGroup {
 
 export const NAV: NavGroup[] = [
   { g: "Start", icon: House, items: [["overview", LayoutDashboard, "Overview"]] },
-  { g: "Organize", icon: FolderOpen, items: [["scan", ScanSearch, "Scan & Organize"], ["categories", Shapes, "Categories"], ["duplicates", Copy, "Duplicates"], ["rules", FolderCog, "Folder Rules"], ["history", History, "History & Undo"]] },
-  { g: "Share", icon: Share2, items: [["devices", Radar, "Nearby Devices"], ["send", Send, "Send Files"], ["transfers", ArrowLeftRight, "Transfers & Inbox"]] },
+  { g: "Organize", icon: FolderOpen, items: [["scan", ScanSearch, "Clean up"], ["rules", FolderCog, "Folder Rules"], ["history", History, "History & Undo"]] },
+  { g: "Share", icon: Share2, items: [["devices", Radar, "Nearby Devices"], ["transfers", ArrowLeftRight, "Transfers"]] },
   { g: "Insights", icon: Lightbulb, future: true, items: [["storage", ChartPie, "Storage Analytics"], ["ai", Sparkles, "AI Suggestions"], ["search", FileSearch, "Document Search"], ["qr", QrCode, "QR Pairing"]] },
   { g: "App", icon: AppWindow, items: [["settings", Settings, "Settings"]] },
 ];

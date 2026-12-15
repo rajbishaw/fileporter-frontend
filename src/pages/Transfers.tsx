@@ -106,8 +106,8 @@ function Transfers() {
 }
 
 export const transfersPage: PageDef = {
-  title: "Transfers & Inbox",
-  sub: "Incoming requests, files arriving now and the history of everything sent or received.",
+  title: "Transfers",
+  sub: "Send files, accept incoming requests, follow active transfers and review what was sent or received.",
   spec: {
     purpose:
       "Receive side of sharing plus transfer history. Receiving always needs approval; name conflicts need an explicit choice.",

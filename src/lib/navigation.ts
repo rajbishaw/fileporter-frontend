@@ -36,6 +36,15 @@ export function normalizeScanFilter(filter: ScanFilter | null): ScanFilter | nul
   return Object.keys(next).length ? next : null;
 }
 
+/** Scan, Plan and Duplicates are tabs of one Organize workspace; each keeps its own page key and URL. */
+export const ORGANIZE_TABS: readonly [PageKey, string][] = [["scan", "Scan"]];
+export const isOrganizePage = (page: PageKey) => page === "scan" || page === "categories" || page === "duplicates";
+
+// The Scan tab's filter, so returning to Scan from Plan, Duplicates or the sidebar restores it.
+let lastScanFilter: ScanFilter | null = null;
+export const rememberScanFilter = (filter: ScanFilter | null) => { lastScanFilter = filter; };
+export const rememberedScanFilter = () => lastScanFilter;
+
 /** Backend default for `large` suggestions (`LARGE_FILE_BYTES`); Overview's Large files count uses it too. */
 export const LARGE_FILE_BYTES = 500_000_000;
 
@@ -59,6 +68,9 @@ export function sameScanFilter(a: ScanFilter | null, b: ScanFilter | null): bool
 export function parseLocation(search: string): { page: PageKey; filter: ScanFilter | null } | null {
   const params = new URLSearchParams(search);
   const page = params.get("page") as PageKey | null;
+  // The old Plan/Organise tab was removed; its links open Scan's "To organise" view.
+  if (page === "categories") return { page: "scan", filter: { focus: "organise" } };
+  if (page === "duplicates") return { page: "scan", filter: { focus: "duplicates" } };
   if (!page || !PAGES.includes(page)) return null;
   if (page !== "scan") return { page, filter: null };
   const focus = params.get("show") as OrganizeFocus | null;
@@ -81,3 +93,6 @@ export function locationSearch(page: PageKey, filter: ScanFilter | null): string
   if (page === "scan" && filter?.descending) params.set("dir", "desc");
   return `?${params.toString()}`;
 }
+
+/** Pages in a "Soon" sidebar group that already work in the desktop app. */
+export const LIVE_DESKTOP_PAGES: ReadonlySet<PageKey> = new Set<PageKey>([]);

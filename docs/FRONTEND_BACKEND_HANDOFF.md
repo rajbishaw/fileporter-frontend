@@ -1,5 +1,166 @@
 # FilePorter — Frontend → Backend Handoff
 
+## Frontend update — 14–15 Dec 2026 (living section)
+
+> **How to use this section.** This is the running log between frontend and backend. Newest dates go first.
+> Every backend need found during frontend work is added to **Backend Team Requirements — Pending** below,
+> with expected behaviour and acceptance criteria. Items move to *Delivered* when `app_ping.commands` lists them.
+> The frontend never simulates missing backend behaviour; it states the limitation in the UI and feature-detects
+> new commands with `hasCommand(ping, name)`.
+
+Baseline: backend `production` v0.2.2, contract **0.7.0**. No backend code, schema, contract or branch was changed
+by the frontend work below. All frontend changes are on `main` (frontend repo).
+
+### What changed in the frontend (context for the backend team)
+
+**14 Dec 2026**
+- Development-environment stability (no product code change): on an 8 GB Mac with a nearly full disk, two VS Code
+  windows each running rust-analyzer (backend workspace plus the frontend's placeholder `src-tauri`) pushed memory
+  to 12–13 GB and macOS killed processes. The frontend's placeholder `src-tauri` is no longer analysed. Tip for
+  backend developers on small machines: build with `CARGO_BUILD_JOBS=2` and keep ≥ 25 GB free; `target/` is ~5 GB.
+
+**15 Dec 2026**
+- **Clean up workspace (formerly Scan & Organize, Categories, Duplicates).** One sidebar item, **Clean up**, with tabs
+  **Scan · Plan · Duplicates**. Tabs reuse the existing routes `?page=scan`, `?page=categories` (Plan) and
+  `?page=duplicates`, so deep links, Back/Forward and `go("duplicates")` keep working. Each tab stays mounted, so
+  filters and selection survive tab switches. Tab badges: Plan = `categorize_preview.actionCount`,
+  Duplicates = `overview_summary.duplicates.groupCount`.
+- **Scan tab.** One-line folder bar (folder picker, "Scanned … · N files · size", search, sort, filters, view, New scan);
+  category chips (All files, To organise, Duplicates, Large, then each `FileKind` with `categories_summary` counts);
+  a table with Name / Location / Size / Modified / Flags. Flags shown today: *Large* (size ≥ 500 MB), *Cloud file*
+  (`isPlaceholder`), *Link* (`isSymlink`); *Duplicate/Keep* and *To organise →* only inside those filters (see B-9).
+  Filtering, sorting and paging still use `files_list` exactly as before.
+- **Duplicates tab.** Presentation-only redesign (same commands: `duplicates_*`, `regenerable_folders_*`,
+  `folder_duplicates_*`, keep policies, previews).
+- **Overview.** New order: Computer access panel → **Storage · Entire computer** (startup-disk total/used/free from
+  `overview_summary.folders[].totalBytes/freeBytes`) → Opportunities → **Recent scans** (latest scan as a compact row
+  with Rescan and expandable category totals) → Recent activity / Quick actions. Folder-scan figures are never shown as
+  computer-wide figures.
+- **Computer access (Phase 1, frontend-only).** Grant workflow authorises standard locations (Home, Desktop, Documents,
+  Downloads, Pictures, Videos, Music — paths from the Tauri path API) one at a time through `folders_grant`, then
+  indexes them sequentially with `files_scan`. Manage dialog: authorised / inaccessible / not authorised / exclusions
+  (stated as unavailable), re-index, remove (`folders_revoke`). Status is always *Partial access* or *Not granted*;
+  *Full access* is reachable only once B-1…B-4 exist. Code: `src/components/ComputerAccess.tsx`
+  (`COMPUTER_ACCESS_COMMANDS` lists the commands the UI will switch to).
+- **Computer access panel redesign (15 Dec).** The separate metrics strip (Indexed files / Accessible locations / Disk
+  capacity) is gone. The panel now shows: computer name (`device_self`) + OS (`app_ping`) with a status badge →
+  large authorised-location count (`folders_list`, available only) with a "standard folders" coverage meter (OS paths
+  from the Tauri path API; hidden when paths can't be resolved) → compact location chips (first 4, *View all*) →
+  *Authorise more locations* (primary) / *Manage access* → an indexing footer: `latestScan.filesScanned` indexed files ·
+  *Incomplete* · last indexed `latestScan.finishedAt`, "from {folder} only, not the whole computer". Browse files was
+  removed from the panel (lives in Clean up). No new backend need: a computer-wide figure and real last-sync time come
+  with B-6 (`index_status`); *Full access* still waits on B-1…B-4.
+
+- **Unified scope selection (15 Dec).** Clean up (Scan, Plan, Duplicates — which also hold Categories and Large
+  files) now opens on *"What would you like to work with?"* with two choices: **All accessible files & folders** or
+  **Choose a specific folder** (native picker through `folders_grant`, so nested folders work). Nothing is loaded or
+  scanned until the user picks; the old "latest scan" is no longer shown by default. After choosing, a compact scope
+  bar (*Entire computer* / *Desktop › Projects › Website*) with a *Change* menu replaces the cards. One shared model:
+  `src/state/scope.ts` (`state.scopes.cleanup`), `src/components/ScopeGate.tsx`, and a frontend registry of the
+  newest completed scan per folder (`src/backend/knownScans.ts`, filled from `scan://completed` and `scans_latest`)
+  so switching to a folder that was already scanned doesn't rescan it. Scan/Plan/Duplicates share the scope; a
+  scope change remounts their results so nothing from the previous scope can show. Overview cards that say
+  *"from your last scan of …"* open Clean up focused on that folder.
+  **Limitations (no simulation):** *All accessible* shows one authorised location at a time with a location strip
+  (unindexed ones offer *Index*), because `files_list`, `categories_summary`, `categorize_preview` and
+  `suggestions_list` are per scan; Duplicates in that mode use the existing `scope: "allFolders"`. Choosing a
+  subfolder of an authorised folder creates its own grant and scan (B-13). Scan IDs per folder are remembered
+  locally until B-11 exists.
+
+- **"Authorise more locations" picker investigation (15 Dec).** Traced Overview → Grant dialog → `folders_grant` →
+  `pick_folder` → `canonicalize` → `folder_grant`. The backend authorises exactly the folder returned by the OS
+  picker (canonical path, symlinks resolved, dedupe on exact path) and never substitutes another. Root cause:
+  `folders_grant` opens the picker with only a title and **no starting directory**, so macOS opens it in the last-used
+  folder (usually Downloads). Clicking *Open* there authorises that folder (or returns the existing Downloads grant).
+  The dialog then said "added as its own location" even when nothing was added, and the requested folder stayed
+  unauthorised. Frontend fixes (no backend change):
+  - the picker message names the exact path ("Select Pictures (/Users/…/Pictures), then click Open");
+  - each row gets *Copy path* for ⌘⇧G;
+  - an already-authorised result says nothing changed;
+  - a newly authorised different folder asks *Keep* / *Remove it* (Remove calls `folders_revoke` for that grant only);
+  - cancellation says "Nothing changed";
+  - success shows the exact authorised path;
+  - path comparison is Unicode-normalised (NFC).
+  The app isn't sandboxed, so security-scoped bookmarks don't apply.
+  Needs B-14 to open the picker in the right folder.
+
+- **Overview access + storage, simplified (15 Dec, afternoon).** The computer header now has two buttons only:
+  - *Grant computer access*: picker for the home folder, which covers Desktop, Documents, Downloads, Pictures,
+    Movies and Music.
+  - *Select a folder*.
+
+  The user expects *Grant computer access* to raise a real macOS/Windows permission request for the whole computer.
+  The backend can't do that today:
+  - only `tauri_plugin_dialog` is registered and capabilities are `core:default` (no opener, so the UI can't even
+    open System Settings);
+  - `folders_grant` rejects volume roots;
+  - there's no Full Disk Access check.
+
+  **Highest-priority backend items: B-1 + B-4 (request/verify computer-wide access, open the Full Disk Access
+  pane) and B-5/B-6 (index and categorise all authorised storage).** Until then the button uses the home-folder
+  grant and says so.
+
+  *Files by type* now sums the newest known scan of every authorised location. Nested locations are counted once,
+  and unindexed ones are listed with *Index*. It shows what share of used disk space that covers. This is
+  aggregated client-side from `categories_summary` per scan; B-5 should replace it.
+
+- **Storage moved to Storage Analytics; Overview gets "FilePorter has saved you" (15 Dec, afternoon).**
+  - *Insights → Storage Analytics* is now live in the desktop app (the rest of Insights stays *Soon*). It holds the
+    disk figures, the per-location *Files by type* bar and the savings chart.
+  - Overview shows the lifetime savings (`overview_summary.lifetime`) and an 8-week stacked chart from
+    `history_list` (`succeeded` items by kind; undone/failed/cancelled excluded).
+  - The chart counts items, not bytes, because `OperationSummary` has no byte totals (B-15).
+
+- **Overview → impact dashboard (15 Dec, late afternoon).** New order:
+  1. A welcome.
+  2. *Your FilePorter impact*: `lifetime.bytesFreed` as "recovered" (Trash only; organising is shown separately and
+     never counted as savings). A daily activity heatmap (4/8/12 weeks) built from `history_list`, paged up to 3,000
+     rows; per-day tooltips split files cleaned up from files organised.
+  3. The compact computer row.
+  4. Storage.
+  5. Opportunities as one row with actions revealed on hover.
+  6. A recent-activity timeline from the same History rows.
+
+  The savings bar chart now lives only in Storage Analytics. Per-operation "storage recovered" in the timeline
+  needs B-15.
+
+### Backend Team Requirements — Pending
+
+All additive; every 0.7.0 command must keep working. List new commands in `app_ping.commands`.
+
+| ID | Requirement | Expected behaviour | Acceptance criteria |
+|---|---|---|---|
+| B-1 | Computer-wide authorisation | `computer_access_status` → `{ state: notGranted \| partial \| granted, locations[], fullDiskAccess }`; `computer_access_grant` runs the OS flow and returns per-location results. | Never `granted` unless verified at call time; partial results explicit; no silent skips; status calls never trigger OS prompts. |
+| B-2 | Batch standard-folder access | `computer_access_propose` lists existing standard locations (Home, Desktop, Documents, Downloads, Pictures, Movies/Videos, Music, other top-level user folders); `computer_access_grant(ids)` grants several without a picker per folder. | Only proposed locations skip the picker; volume roots still refused; idempotent; tests for granted/denied/missing/duplicate on macOS and Windows. |
+| B-3 | Real permission status | Per location `granted \| denied \| notDetermined \| unavailable \| missing` from a read-only directory probe; Windows access-denied → `denied`. Add `NSDesktopFolderUsageDescription`, `NSDocumentsFolderUsageDescription`, `NSDownloadsFolderUsageDescription`, `NSRemovableVolumesUsageDescription`, `NSNetworkVolumesUsageDescription` to `Info.plist`. | `granted` only after a successful probe; no file contents read; < 200 ms typical; unit test per status. |
+| B-4 | Full Disk Access detection + Settings deep link | macOS `fullDiskAccess: granted \| notGranted \| unknown` (metadata-only probe of a TCC-protected path); `open_privacy_settings({ pane: fullDiskAccess \| filesAndFolders })` opens allow-listed System Settings URLs; Windows → `notApplicable` / `E_UNSUPPORTED`. | No caller-supplied URLs; errors reported; `platform_capabilities` advertises support. |
+| B-5 | Computer-wide disk and category statistics | `storage_summary` → every mounted local volume (name, mount point, total, free, `isSystem`) independent of granted folders, plus file-category totals across all indexed locations with `complete` and `indexedLocations`. | Disk figures available with no folder granted; category totals never presented as disk usage; `complete=false` until every authorised location is indexed. |
+| B-6 | Persistent index across authorised locations | Background index reusing the scan job and SQLite rows; watcher updates rows incrementally (create/modify/rename/move/delete) instead of only marking stale; reconciliation after missed events/overflow/offline; `index_status` + `index://progress`; `files_list`, duplicates, large files, categorize accept `scope: allFolders`. | No full rescan for ordinary changes; survives restarts; paged queries only; tests per change type and for reconciliation. |
+| B-7 | Revocation deletes indexed data; indexing exclusions | `folders_revoke` deletes the location's scans, file rows, hashes, duplicate groups, thumbnails and pending plans/suggestions (keeps History needed for Undo) and stops watching; new setting `indexExclusions { folders, patterns }` separate from `duplicateExclusions`. | **Never touches user files** (test asserts on-disk contents unchanged); revoked/excluded paths return no data and are never reported as indexed; batched, crash-safe deletion. |
+| B-8 | Contract 0.8.0 | `CONTRACT_VERSION = 0.8.0`; `docs/contracts/0.8.0` + CHANGELOG; regenerated ts-rs bindings. | All 0.7.0 commands unchanged; bindings committed with no diff after regeneration; `cargo test` green on macOS and Windows. |
+| B-9 | Per-file flags in `files_list` *(new 15 Dec)* | Optional fields on `FileItem`: `duplicateGroupId?`, `isSuggestedKeep?`, `organiseTo?` (planned destination), so the Scan table can flag every row without loading duplicate groups or a plan. | Present only after a duplicate check / for the current categorize settings; cheap (indexed join); no change for clients that ignore them. |
+| B-10 | Count of files to organise without creating a plan *(new 15 Dec)* | `categorize_count({ scanId })` or `organisableCount` in `overview_summary`. Today Overview, the Plan tab badge and the "To organise" chip call `categorize_preview`, which stores a plan on every call. | Same number as `categorize_preview.actionCount`; no plan row written; < 100 ms for 100k files. |
+| B-11 | Scan history per folder *(new 15 Dec)* | `scans_list({ limit })` → latest completed scan per granted folder (folderId, folderName, files, bytes, finishedAt, stale) for Overview → Recent scans. Today only `latestScan` exists, so Recent scans shows one row. | Sorted newest first; excludes revoked folders; paged. |
+| B-12 | Computer-wide Opportunities *(new 15 Dec)* | Duplicate, large-file and organise totals in `overview_summary` across all indexed locations (depends on B-6). Today they cover the latest scan only and the UI says "From your last scan of …". | Totals match `scope: allFolders` queries; flagged incomplete while indexing. |
+| B-13 | Subfolder scope on existing scans *(new 15 Dec)* | Optional `pathPrefix` (relative to the scanned folder) on `files_list`, `categories_summary`, `duplicates_list`, `categorize_preview`, `suggestions_list`; or `folders_resolve({ path })` returning the authorised ancestor + scan. Lets "Choose a specific folder" reuse the parent's index instead of a new grant + full scan of the subfolder. | Results match a fresh scan of the subfolder; no new grant needed when an ancestor is authorised; picker still required for unauthorised folders. |
+| B-14 | Picker start folder for `folders_grant` *(new 15 Dec)* | Optional `startPath` on `GrantFolderRequest`; backend calls `picker.set_directory(startPath)` (rfd → `NSOpenPanel.directoryURL` / `IFileDialog::SetFolder`) after checking it is an existing directory. Optional `expectPath`: if the chosen canonical path differs, return it with `mismatch: true` **without granting** so the UI can ask before anything is authorised. | "Authorise Pictures" opens in Pictures; the picker still lets the user go anywhere; `expectPath` mismatch never writes a grant; invalid `startPath` falls back to the default without error. |
+| B-15 | Bytes per History operation *(new 15 Dec)* | `bytesAffected` / `bytesFreed` on `OperationSummary` (moved/trashed bytes, excluding undone items), and optionally `history_stats({ from, bucket: week })`. | Sums match `lifetime.bytesFreed`; undo updates the totals; cheap to query for 6–12 months. |
+
+### Frontend follow-ups once delivered
+- B-1…B-4 → enable *Full access* state, batch grant, Full Disk Access status and "Open System Settings".
+- B-5 → disk panel for all volumes even with nothing authorised; category bar on *Storage · Entire computer*.
+- B-6/B-12 → computer-wide indexed-file count and last sync in the Computer access footer, indexing progress, Opportunities across the computer.
+- B-7 → exclusions UI in Manage access; revoke copy updated.
+- B-9 → Duplicate / To organise flags on every Scan row. B-10 → replace preview calls used only for counts.
+- B-11 → multiple rows in Recent scans; replace the local per-folder scan registry (`knownScans.ts`).
+- B-6 (`scope: allFolders` everywhere) → *All accessible files & folders* shows combined results instead of one location at a time.
+- B-13 → nested-folder scope without a separate grant/scan.
+- B-14 → open the picker in the requested folder; use `expectPath` instead of the Keep / Remove prompt after a mismatched grant.
+
+### Delivered
+- *(none yet from this section)*
+
+
 ## Contract 0.7.0 update — 14 Dec 2026
 
 The frontend now targets contract **0.7.0** from backend `production` (v0.2.2) and uses every command in
@@ -1744,3 +1905,14 @@ Every item below is currently mock data, a simulation, a placeholder or an inert
 | **Verified** | Post-transfer checksum match between sender and receiver. |
 | **Preview state** | Prototype-only switch that forces a screen into a demo state. |
 | **Future / locked** | Screen or control planned for a later release (`SHOW_FUTURE`). |
+
+### 2026-12-15 — B-16: create a destination folder for organising
+Organise now reads "Move … from … to … into <folder> by … but leave out …". For **into → A new folder…** the UI asks for a name, but the backend has no command to create a folder, so the frontend opens `folders_grant` and asks the user to make it with the macOS picker's **New Folder** button.
+Needed: `folders_create { parentFolderId, name } -> GrantedFolder` (create + grant), or `categorize_preview { destSubpath }` so moves can target `<dest>/<name>/<Type>/` directly. Also see B-14 (picker start directory) so the picker can open inside the chosen location.
+
+### 2026-12-15 — B-16 withdrawn; new B-17, B-18, B-19
+- **B-16 withdrawn:** the custom Organise page was removed (Folder Rules covers named destinations).
+- **B-17** Report OS-protected folders skipped during a scan (`ScanSummary.skippedProtected`) and don't fail the scan. A real home-folder scan missed Desktop/Documents/Pictures (macOS TCC) and a later one failed.
+- **B-18** `overview_summary.duplicates.fileCount` (98,622) disagrees with `duplicates_list` (34 files / 17 groups) for the same scan.
+- **B-19** `Plan.byKind` per-type totals on `categorize_preview`, so the Type dropdown needs one preview instead of eight.
+Details and priorities: backend repo `docs/frontend/handoff-cleanup-revamp.md` (branch `frontend-handoff`).

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppError } from "@bindings/AppError";
 import type { CategorySummary } from "@bindings/CategorySummary";
 import type { CleanupAction } from "@bindings/CleanupAction";
@@ -22,19 +22,29 @@ import { CategoryBrowser } from "../components/CategoryBrowser";
 import { FileListView } from "../components/FileListView";
 import { SuggestionsLauncher, SuggestionsPopup, SuggestionsSummary } from "../components/Suggestions";
 import { CATEGORY_LABELS } from "../lib/categoryFiles";
+import { fmt } from "../lib/format";
 import { errorDetail } from "../lib/duplicates";
 import { backendSuggestion, dismissalKey, plannedSuggestion, type AssistantSuggestion } from "../lib/suggestions";
 import { useApp } from "../state/AppContext";
+import { useScope } from "../state/scope";
+import { useKnownScans } from "../backend/knownScans";
 import { PlanCard, PlanStatus, planComplete, usePlanFlow } from "./LivePlan";
 
 const DISMISSED_KEY = "fileporter.dismissedSuggestions";
 
 export function LiveCategories() {
   const { state, go, update, toast } = useApp();
-  const [scan, setScan] = useState<ScanSummary | null>(null);
+  // The Clean up scope's scan; nothing loads until the user has chosen what to work with.
+  const scan: ScanSummary | null = state.liveScan.summary;
+  const scanId = scan?.scanId;
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [destination, setDestination] = useState("");
+  /** Folder inside the destination the type/date folders go into ("" = straight into the destination). */
+  const [into, setInto] = useState("");
+  const [newFolder, setNewFolder] = useState<string | null>(null);
+  const cleanupScope = useScope("cleanup");
+  const knownScans = useKnownScans();
   const [previewKind, setPreviewKind] = useState<FileKind | "">("");
   const [policy, setPolicy] = useState<ConflictPolicy>("keepBoth");
   const [layout, setLayout] = useState<OrganizeLayout>("type");
@@ -94,6 +104,10 @@ export function LiveCategories() {
   const [cleanupAction, setCleanupAction] = useState<CleanupAction>("trash");
   const [cleanupFolder, setCleanupFolder] = useState("");
   const [archiveName, setArchiveName] = useState("");
+  /** Applies the current organise plan straight from the toolbar (no preview step). */
+  const organiseFlow = usePlanFlow(() => { setAskApply(false); setFilesRevision((value) => value + 1); });
+  const [askApply, setAskApply] = useState(false);
+  const [moreOptions, setMoreOptions] = useState(false);
   const cleanupFlow = usePlanFlow(() => {
     setSelected((previous) => new Set([...previous].filter((id) => id.startsWith("organize:"))));
     setFilesRevision((value) => value + 1);
@@ -118,29 +132,36 @@ export function LiveCategories() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.scansLatest(), api.settingsGet(), api.foldersList()]).then(async ([summary, settings, granted]) => {
-      const counts = summary ? await api.categoriesSummary({ scanId: summary.scanId }) : [];
+    Promise.all([api.settingsGet(), api.foldersList()]).then(([settings, granted]) => {
       if (!active) return;
-      setScan(summary);
       setPolicy(settings.defaultConflictPolicy);
-      setCategories(counts);
       setFolders(granted);
-    }).catch((e: unknown) => { if (active) setError(toAppError(e)); })
-      .finally(() => { if (active) setLoading(false); });
+    }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
     return () => { active = false; };
   }, []);
 
-  useEffect(() => onBackendEvent((event) => {
-    if (event.name !== "scan://completed" && event.name !== "op://completed") return;
+  const loadCategories = useCallback((id: string | undefined) => {
+    if (!id) { setCategories([]); setLoading(false); return; }
+    api.categoriesSummary({ scanId: id }).then((counts) => { if (currentScanId.current === id) setCategories(counts); })
+      .catch((e: unknown) => setError(toAppError(e)))
+      .finally(() => { if (currentScanId.current === id) setLoading(false); });
+  }, []);
+  const currentScanId = useRef(scanId);
+  currentScanId.current = scanId;
+  useEffect(() => {
     setPlan(null);
     setConfirming(false);
-    api.scansLatest().then((summary) => {
-      setScan(summary);
-      if (summary) api.categoriesSummary({ scanId: summary.scanId }).then(setCategories).catch((e: unknown) => setError(toAppError(e)));
-      else setCategories([]);
-      setFilesRevision((value) => value + 1);
-    }).catch((e: unknown) => setError(toAppError(e)));
-  }), []);
+    loadCategories(scanId);
+  }, [scanId, loadCategories]);
+
+  // File operations change what the scope's scan contains; a new scan arrives through the scope (scanId above).
+  useEffect(() => onBackendEvent((event) => {
+    if (event.name !== "op://completed") return;
+    setPlan(null);
+    setConfirming(false);
+    loadCategories(currentScanId.current);
+    setFilesRevision((value) => value + 1);
+  }), [loadCategories]);
 
   useEffect(() => {
     if (!scan) { setScannedFiles([]); return; }
@@ -233,7 +254,7 @@ export function LiveCategories() {
     api.categorizePreview({
         scanId: scan.scanId,
         conflictPolicy: policy,
-        ...(destination ? { destFolderId: destination } : {}),
+        ...(into || destination ? { destFolderId: into || destination } : {}),
         ...(previewKind ? { kinds: [previewKind] } : {}),
         ...(layout === "date" ? { layout } : {}),
         ...(excludePaths.length ? { excludePaths } : {}),
@@ -248,7 +269,7 @@ export function LiveCategories() {
       }).catch((e: unknown) => { if (active) setError(toAppError(e)); })
       .finally(() => { if (active) setPreviewLoading(false); });
     return () => { active = false; };
-  }, [scan, policy, destination, previewKind, layout, excludePaths, includeProjects, filesRevision, previewRevision, operationId]);
+  }, [scan, policy, destination, into, previewKind, layout, excludePaths, includeProjects, filesRevision, previewRevision, operationId]);
 
   const preview = () => {
     setError(null);
@@ -348,6 +369,45 @@ export function LiveCategories() {
     }
   };
 
+  const destPath = folders.find((folder) => folder.id === (destination || scan?.folderId))?.path ?? "";
+  const nestedFolders = destPath ? folders.filter((folder) => folder.available && folder.path.startsWith(`${destPath}/`)) : [];
+  /** Picks the target folder; a folder outside the chosen location becomes the location itself. */
+  const applyInto = (folder: GrantedFolder) => {
+    setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
+    if (destPath && folder.path.startsWith(`${destPath}/`)) setInto(folder.id);
+    else { setInto(""); setDestination(folder.id === scan?.folderId ? "" : folder.id); }
+    setPlan(null);
+  };
+  const pickInto = async () => {
+    try { const { folder } = await api.foldersGrant({ title: "Choose the folder to organise into" }); if (folder) applyInto(folder); }
+    catch (e) { setError(toAppError(e)); }
+  };
+  const [creating, setCreating] = useState(false);
+  /**
+   * Applies the plan. With a new folder named, the folder is made first — the backend can't create folders yet (B-16),
+   * so the system picker's New Folder button creates it — and the plan is rebuilt to target it.
+   */
+  const applyNow = async () => {
+    if (!plan || !scan) return;
+    const name = newFolder?.trim();
+    if (!name) { await organiseFlow.applyPlan(plan.planId, policy === "replace"); return; }
+    setCreating(true);
+    try {
+      const { folder } = await api.foldersGrant({ title: `Click “New Folder”, name it “${name}”, then click Open` });
+      if (!folder) return;
+      if (folder.displayName !== name) toast(`Using “${folder.displayName}”, the folder you picked`);
+      setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
+      const next = await api.categorizePreview({
+        scanId: scan.scanId, conflictPolicy: policy, destFolderId: folder.id,
+        ...(previewKind ? { kinds: [previewKind] } : {}), ...(layout === "date" ? { layout } : {}),
+        ...(excludePaths.length ? { excludePaths } : {}), ...(includeProjects ? { includeProjects } : {}),
+      });
+      setNewFolder(null);
+      applyInto(folder);
+      await organiseFlow.applyPlan(next.planId, policy === "replace" && next.needsReplaceConfirmation);
+    } catch (e) { setError(toAppError(e)); }
+    finally { setCreating(false); }
+  };
   const displayPath = (path: string) => {
     if (state.pathMode === "full") return path;
     const parts = path.split(/[\\/]/).filter(Boolean).slice(-2);
@@ -366,48 +426,67 @@ export function LiveCategories() {
       {error && <div className="banner err" role="alert">{error.code === "E_INTERNAL" ? `Could not complete the request: ${error.message}` : error.message} ({error.code}) {(error.code === "E_PLAN_STALE" || error.code === "E_NOT_FOUND") && <button className="btn sm" onClick={preview}>Preview again</button>}</div>}
       {result && <div className={`banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">{result.status}: {result.detail} {result.error && <span>{result.error.message} ({result.error.code})</span>} <button className="btn sm" onClick={() => go("history")}>View history</button>{result.status === "failed" && result.error?.retryable && <button className="btn sm" onClick={() => { void preview(); }}>Preview again</button>}</div>}
       {operationId && <div className="card mb-3"><span className="spin"></span> Organizing… {progress && `${progress.phase}: ${progress.completed}${progress.total !== undefined ? ` of ${progress.total}` : ""}`} <button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>}
-      <div className="category-toolbar">
-        <p className="category-scan">Last scan: <b>{scan.folderName}</b></p>
-        <div className="category-controls">
-          <label className="category-field" htmlFor="organize-destination"><span>Destination</span>
-            <select id="organize-destination" value={destination} disabled={busy || !!operationId} onChange={(e) => {
-              if (e.target.value !== "__add_folder__") { setDestination(e.target.value); setPlan(null); return; }
-              api.foldersGrant({ title: "Choose where to organise files" }).then(({ folder }) => {
-                if (!folder) return;
-                setFolders((items) => [...items.filter((item) => item.id !== folder.id), folder]);
-                setDestination(folder.id === scan.folderId ? "" : folder.id);
-                setPlan(null);
-              }).catch((err: unknown) => setError(toAppError(err)));
-            }}>
-              <option value="">Scanned folder ({scan.folderName})</option>
-              {folders.filter((folder) => folder.available && folder.id !== scan.folderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
-              <option value="__add_folder__">Choose another folder…</option>
-            </select>
-          </label>
-          <label className="category-field" htmlFor="organize-kind"><span>File category</span>
-            <select id="organize-kind" value={previewKind} disabled={busy || !!operationId} onChange={(e) => { setPreviewKind(e.target.value as FileKind | ""); setPlan(null); }}>
-              <option value="">All categories</option>
-              {categories.map((category) => <option key={category.kind} value={category.kind}>{CATEGORY_LABELS[category.kind]}</option>)}
-            </select>
-          </label>
-          <label className="category-field" htmlFor="organize-conflict"><span>Conflict handling</span>
-            <select id="organize-conflict" value={policy} disabled={busy || !!operationId} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); setPlan(null); }}>
-              <option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option>
-            </select>
-          </label>
-          <label className="category-field" htmlFor="organize-layout"><span>Sort into</span>
-            <select id="organize-layout" value={layout} disabled={busy || !!operationId} onChange={(e) => { setLayout(e.target.value as OrganizeLayout); setPlan(null); }}>
-              <option value="type">Folders by type</option><option value="date">Folders by date (YYYY/MM Month)</option>
-            </select>
-          </label>
-          <form className="category-field" onSubmit={(e) => { e.preventDefault(); setExcludePaths(excludeText.split(",").map((value) => value.trim()).filter(Boolean)); setPlan(null); }}>
-            <label htmlFor="organize-exclude"><span>Leave out folders</span></label>
-            <input id="organize-exclude" type="text" placeholder="Work/Clients, Taxes" aria-describedby="organize-exclude-hint" value={excludeText} disabled={busy || !!operationId} onChange={(e) => setExcludeText(e.target.value)}
-              onBlur={() => { const next = excludeText.split(",").map((value) => value.trim()).filter(Boolean); if (next.join(",") !== excludePaths.join(",")) { setExcludePaths(next); setPlan(null); } }} />
-            <span id="organize-exclude-hint" className="field-hint">Files in these folders won’t be moved. Separate folders with commas.</span>
-          </form>
-          <button className="btn pri category-action" disabled={busy || !!operationId} onClick={() => { if (plan) setSuggestionsOpen(true); else preview(); }}>Preview organization…</button>
+      <div className="org-simple">
+        <div className="org-sentence">
+          <span>Move</span>
+          <select aria-label="Which files" value={previewKind} disabled={busy || !!operationId || !!organiseFlow.operationId} onChange={(e) => { setPreviewKind(e.target.value as FileKind | ""); setPlan(null); setAskApply(false); }}>
+            <option value="">all files</option>
+            {categories.map((category) => <option key={category.kind} value={category.kind}>{CATEGORY_LABELS[category.kind].toLowerCase()}</option>)}
+          </select>
+          <span>from</span>
+          <select aria-label="From which location" value={scan.folderId} disabled={busy || !!operationId || !!organiseFlow.operationId} onChange={(e) => { setAskApply(false); setDestination(""); setInto(""); cleanupScope.showLocation(e.target.value); }}>
+            {!folders.some((folder) => folder.id === scan.folderId) && <option value={scan.folderId}>{scan.folderName}</option>}
+            {folders.filter((folder) => folder.available && (knownScans[folder.id] || folder.id === scan.folderId)).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+          </select>
+          <span>to</span>
+          <select aria-label="To which location" value={destination} disabled={busy || !!operationId || !!organiseFlow.operationId} onChange={(e) => { setAskApply(false); setInto(""); setDestination(e.target.value); setPlan(null); }}>
+            <option value="">{scan.folderName}</option>
+            {folders.filter((folder) => folder.available && folder.id !== scan.folderId).map((folder) => <option key={folder.id} value={folder.id}>{folder.displayName}</option>)}
+          </select>
+          <span>into</span>
+          <select aria-label="Into which folder" value={newFolder !== null ? "__new__" : into} disabled={busy || !!operationId || !!organiseFlow.operationId} onChange={(e) => {
+            setAskApply(false);
+            const value = e.target.value;
+            if (value === "__new__") { setNewFolder(""); return; }
+            setNewFolder(null);
+            if (value === "__pick__") { void pickInto(); return; }
+            setInto(value); setPlan(null);
+          }}>
+            <option value="">its main folder</option>
+            {nestedFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.path.slice(destPath.length + 1)}</option>)}
+            <option value="__pick__">An existing folder…</option>
+            <option value="__new__">A new folder…</option>
+          </select>
+          {newFolder !== null && <input autoFocus className="org-newfolder-input" type="text" placeholder="Name the new folder" aria-label="New folder name" value={newFolder}
+            onChange={(e) => { setNewFolder(e.target.value); setAskApply(false); }} onKeyDown={(e) => { if (e.key === "Escape") setNewFolder(null); }} />}
+          <span>by</span>
+          <select aria-label="How to sort them" value={layout} disabled={busy || !!operationId || !!organiseFlow.operationId} onChange={(e) => { setLayout(e.target.value as OrganizeLayout); setPlan(null); setAskApply(false); }}>
+            <option value="type">type (Images, Documents…)</option><option value="date">date (2025/01 January…)</option>
+          </select>
+          <span>but leave out</span>
+          <input className="org-leave-input" type="text" placeholder="nothing (e.g. Education, Work)" aria-label="Folders to leave out, separated by commas" value={excludeText} disabled={busy || !!operationId}
+            onChange={(e) => setExcludeText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+            onBlur={() => { const next = excludeText.split(",").map((value) => value.trim()).filter(Boolean); if (next.join(",") !== excludePaths.join(",")) { setExcludePaths(next); setPlan(null); setAskApply(false); } }} />
+          <span className="flex-1" />
+          {!organiseFlow.operationId && (askApply && plan
+            ? <span className="org-confirm"><span>Move {plan.actionCount.toLocaleString()} {plan.actionCount === 1 ? "file" : "files"}{newFolder?.trim() ? <> into new folder <b>{newFolder.trim()}</b></> : ""}{plan.needsReplaceConfirmation ? " and replace existing ones" : ""}?</span>
+              <button type="button" className="btn sm pri" disabled={organiseFlow.busy || creating} onClick={() => { void applyNow(); }}>{creating ? "Creating folder…" : organiseFlow.busy ? "Starting…" : "Move"}</button>
+              <button type="button" className="btn sm" onClick={() => setAskApply(false)}>Cancel</button></span>
+            : <button type="button" className="btn pri" disabled={previewLoading || !plan || !plan.actionCount || busy || !!operationId || (newFolder !== null && !newFolder.trim())} onClick={() => setAskApply(true)}>Apply changes</button>)}
         </div>
+        <div className="org-sub">
+          <span>{previewLoading ? "Working out the moves…" : plan ? plan.actionCount ? `${plan.actionCount.toLocaleString()} ${plan.actionCount === 1 ? "file" : "files"} · ${fmt(plan.totalBytes)} will move. You can undo it from History & Undo.` : "Everything here is already organised." : ""}</span>
+          <button type="button" className="org-more-btn" aria-expanded={moreOptions} onClick={() => setMoreOptions((value) => !value)}>{moreOptions ? "Fewer options" : "More options"}</button>
+        </div>
+        {moreOptions && <div className="org-options">
+          <label>If a file with that name exists
+            <select value={policy} disabled={busy || !!operationId} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); setPlan(null); setAskApply(false); }}>
+              <option value="keepBoth">Keep both</option><option value="skip">Don’t move it</option><option value="replace">Replace the old one</option>
+            </select>
+          </label>
+        </div>}
+        <PlanStatus flow={organiseFlow} runningLabel="Organising" />
       </div>
       <CategoryBrowser
         categories={allCategories}

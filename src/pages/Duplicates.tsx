@@ -93,7 +93,7 @@ function Duplicates() {
 
 export const duplicatesPage: PageDef = {
   title: "Duplicates",
-  sub: "Free space by removing extra copies. Nothing changes until you confirm, and you can undo it.",
+  sub: "Free up space by removing extra copies. Nothing changes until you confirm.",
   spec: {
     purpose: "Review exact duplicate groups and safely remove extra copies. One copy in each group is always kept.",
     avail: [

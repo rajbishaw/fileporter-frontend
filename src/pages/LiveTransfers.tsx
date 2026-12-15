@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import type { AppError } from "@bindings/AppError";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { TransferIncoming } from "@bindings/TransferIncoming";
@@ -98,7 +99,17 @@ function TransferItems({ transferId }: { transferId: string }) {
   </>;
 }
 
-export function LiveTransfers() {
+export type TransfersView = "incoming" | "outgoing" | "history";
+const HISTORY_FILTERS = [["all", "All"], ["completed", "Completed"], ["failed", "Failed"], ["declined", "Declined"], ["cancelled", "Cancelled"]] as const;
+
+const EMPTY: Record<TransfersView, { title: string; text: string }> = {
+  incoming: { title: "No incoming requests", text: "When another computer sends you files, requests will appear here." },
+  outgoing: { title: "No outgoing transfers", text: "Files you send will appear here while they’re on their way." },
+  history: { title: "No transfer history yet", text: "Finished, failed, declined and cancelled transfers are kept here." },
+};
+
+/** One view of the Transfers workspace. Data, events and actions are the shared ones from SharingContext. */
+export function LiveTransfers({ view }: { view: TransfersView }) {
   const { state, go } = useApp();
   const canListItems = hasCommand(state.backend?.ping, "transfer_items");
   const canResume = hasCommand(state.backend?.ping, "transfer_resume");
@@ -111,6 +122,8 @@ export function LiveTransfers() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<(typeof HISTORY_FILTERS)[number][0]>("all");
   const cursor = cursors[cursors.length - 1];
   useEffect(() => {
     let active = true;
@@ -128,19 +141,35 @@ export function LiveTransfers() {
     catch (e) { setError(toAppError(e)); }
     finally { setBusy(false); }
   };
+  const needle = query.trim().toLowerCase();
+  const shown = entries.filter((entry) => {
+    const active = ACTIVE_TRANSFER_STATES.includes(entry.state);
+    if (view === "incoming") return active && entry.direction === "received";
+    if (view === "outgoing") return active && entry.direction === "sent";
+    if (active) return false;
+    if (status !== "all" && entry.state !== status) return false;
+    return !needle || entry.title.toLowerCase().includes(needle) || entry.deviceName.toLowerCase().includes(needle);
+  });
+  const requests = view === "incoming" ? incoming : [];
+  const empty = EMPTY[view];
+  const paged = cursors.length > 1 || !!nextCursor;
   return (
-    <div className="share-page">
-      {incoming.map((item) => <IncomingCard key={item.transferId} item={item} resumed={entries.some((entry) => entry.transferId === item.transferId)} />)}
-      {entries.some((entry) => ACTIVE_TRANSFER_STATES.includes(entry.state)) && <KeepAwakeNote />}
+    <div className="share-page xfer-view">
+      {view === "history" && (entries.some((entry) => !ACTIVE_TRANSFER_STATES.includes(entry.state)) || needle || status !== "all") && <div className="xfer-filters">
+        <label className="scn-search"><Search size={14} aria-hidden="true" /><input type="search" aria-label="Search transfers" placeholder="Search by name or computer…" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+        <div className="seg" role="radiogroup" aria-label="Status">{HISTORY_FILTERS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={status === value} className={status === value ? "on" : ""} onClick={() => setStatus(value)}>{label}</button>)}</div>
+      </div>}
+      {requests.map((item) => <IncomingCard key={item.transferId} item={item} resumed={entries.some((entry) => entry.transferId === item.transferId)} />)}
+      {view !== "history" && shown.length > 0 && <KeepAwakeNote />}
       {error && <div className="op-banner err" role="alert"><div className="op-banner-body"><b>Couldn’t load or update transfers</b><span>{error.code === "E_INTERNAL" ? "Something unexpected went wrong." : error.message}</span></div></div>}
       {loading ? <ul className="xfer-list" aria-label="Loading transfers">{Array.from({ length: 3 }, (_, index) => <li key={index} className="xfer-row xfer-skeleton"><span /><span /></li>)}</ul>
-        : !error && !entries.length ? <div className="share-empty"><b>No transfers yet</b><p>Files you send or receive appear here with their progress.</p><button className="btn sm pri" onClick={() => go("send")}>Send files</button></div> : (
+        : !error && !shown.length && !requests.length ? <div className="xfer-empty"><b>{needle || status !== "all" ? "No matching transfers" : empty.title}</b><p>{needle || status !== "all" ? "Try another search or status." : empty.text}</p>{view !== "incoming" && !needle && status === "all" && <button className="btn sm pri" onClick={() => go("send")}>Send files</button>}</div> : (
         <>
           {(["active", "done"] as const).map((group) => {
-            const list = entries.filter((entry) => (group === "active") === ACTIVE_TRANSFER_STATES.includes(entry.state));
+            const list = shown.filter((entry) => (group === "active") === ACTIVE_TRANSFER_STATES.includes(entry.state));
             if (!list.length) return null;
             return <section key={group} aria-label={group === "active" ? "Active transfers" : "Earlier transfers"}>
-              <h2 className="ov-section-title">{group === "active" ? "Active" : "Earlier"}</h2>
+              {view === "incoming" && requests.length > 0 && <h2 className="ov-section-title">Arriving now</h2>}
               <ul className="xfer-list">
                 {list.map((entry, rowIndex) => {
                   const progress = transferProgress[entry.transferId];
@@ -196,7 +225,7 @@ export function LiveTransfers() {
           })}
         </>
       )}
-      <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>
+      {paged && <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>}
     </div>
   );
 }

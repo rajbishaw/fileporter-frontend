@@ -1,19 +1,40 @@
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
+import { ChevronRight } from "lucide-react";
+import { isOrganizePage, LIVE_DESKTOP_PAGES, rememberScanFilter } from "../lib/navigation";
 import { isDesktop } from "../backend/call";
 import { SAMPLE_DUPLICATES, SAMPLE_RULES } from "../config";
 import { PAGES } from "../pages";
 import { useApp } from "../state/AppContext";
 import { FutureChip } from "./ui";
 
+/** Header of the Clean up workspace: breadcrumb and title (one page: Scan). */
+function OrganizeHeader() {
+  const { state } = useApp();
+  const page = state.page;
+  useEffect(() => { if (page === "scan") rememberScanFilter(state.scanFilter); }, [page, state.scanFilter]);
+  return (
+    <div className="phead org-head">
+      <div className="org-head-main">
+        <nav className="org-crumbs" aria-label="Breadcrumb"><span>FilePorter</span><ChevronRight size={12} aria-hidden="true" /><b aria-current="page">Clean up</b></nav>
+        <h1>Clean up</h1>
+        <p>Find duplicates, large files and files to organise. Nothing changes until you approve it.</p>
+      </div>
+    </div>
+  );
+}
+
 export function PageHeader() {
   const { state } = useApp();
+  if (isDesktop() && isOrganizePage(state.page)) return <OrganizeHeader />;
+  // Overview opens with its own welcome.
+  if (isDesktop() && state.page === "overview") return null;
   const p = PAGES[state.page];
   const Head = p.Head;
   return (
     <div className="phead">
       <div>
         <h1>
-          {p.title} {p.future && <FutureChip />}{" "}
+          {p.title} {p.future && !(isDesktop() && LIVE_DESKTOP_PAGES.has(state.page)) && <FutureChip />}{" "}
           {state.mode === "development" && !isDesktop() && ((state.page === "duplicates" && SAMPLE_DUPLICATES) || (state.page === "rules" && SAMPLE_RULES)) && (
             <span className="chip warn">Sample data · no files changed</span>
           )}

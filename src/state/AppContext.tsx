@@ -13,6 +13,7 @@ import { formatPath } from "../lib/format";
 import { loadPreviewSettings } from "../lib/settingsPrefs";
 import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
 import { loadViewMode, type ViewMode } from "../lib/viewMode";
+import type { ScopeWorkspace, WorkspaceScope } from "./scopeTypes";
 import { locationSearch, normalizeScanFilter, parseLocation, sameScanFilter, type ScanFilter } from "../lib/navigation";
 import type {
   Device,
@@ -47,6 +48,9 @@ export interface AppState {
   shortcutRequest: { id: number; action: AppShortcut } | null;
   /** Asks the Suggestions panel to open on a specific view (e.g. Storage savings from Overview). */
   suggestionsRequest: { id: number; view: "savings" } | null;
+  /** What each file workspace works with; null until the user picks (see src/state/scope.ts). */
+  scopes: Record<ScopeWorkspace, WorkspaceScope | null>;
+  /** The scan behind the Clean up workspace's current scope (always a scan of `scopes.cleanup.folderId`). */
   liveScan: {
     summary: ScanSummary | null;
     operationId: string | null;
@@ -54,6 +58,8 @@ export interface AppState {
     status: "idle" | "scanning" | "completed" | "cancelled" | "failed";
     error: AppError | null;
     skipped: number;
+    /** Folder the running scan belongs to. */
+    target: string | null;
   };
   plat: Platform;
   platformManuallySelected: boolean;
@@ -109,7 +115,8 @@ const initialState: AppState = {
   backendError: null,
   shortcutRequest: null,
   suggestionsRequest: null,
-  liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0 },
+  scopes: { cleanup: null },
+  liveScan: { summary: null, operationId: null, progress: null, status: "idle", error: null, skipped: 0, target: null },
   plat: "mac",
   platformManuallySelected: false,
   page: startLocation?.page ?? "overview",
@@ -159,9 +166,12 @@ export type ModalSpec =
   | { type: "cancelTransfer" }
   | { type: "incomingConflict" };
 
-export interface ToastItem {
+export interface ToastOptions { tone?: "ok"; detail?: string }
+
+export interface ToastItem extends ToastOptions {
   id: number;
   msg: string;
+  ms: number;
   action?: string;
   fn?: () => void;
 }
@@ -180,7 +190,7 @@ interface AppContextValue {
   openModal: (spec: ModalSpec) => void;
   closeModal: () => void;
   toasts: ToastItem[];
-  toast: (msg: string, action?: string, fn?: () => void, ms?: number) => void;
+  toast: (msg: string, action?: string, fn?: () => void, ms?: number, options?: ToastOptions) => void;
   dismissToast: (id: number) => void;
   live: string;
   announce: (text: string) => void;
@@ -301,10 +311,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const toast = useCallback(
-    (msg: string, action?: string, fn?: () => void, ms = 5000) => {
+    (msg: string, action?: string, fn?: () => void, ms = 5000, options?: ToastOptions) => {
       const id = ++toastId.current;
-      setToasts((t) => [...t, { id, msg, action, fn }]);
-      setLive(msg);
+      setToasts((t) => [...t, { id, msg, action, fn, ms, ...options }]);
+      setLive(options?.detail ? `${msg}. ${options.detail}` : msg);
       setTimeout(() => dismissToast(id), ms);
     },
     [dismissToast],
