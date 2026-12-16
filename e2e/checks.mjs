@@ -34,11 +34,31 @@ await check("BUG-02", "See suggestions opens a usable popup (no ‘missing files
   return "popup open, no missing-files banner";
 }));
 
-await check("BUG-03/04", "Storage Analytics is locked for the next release", () => use("/?page=storage", {}, async (page) => {
-  expect(await page.getByText(/coming in a future release/).first().isVisible(), "placeholder not shown");
-  expect(!(await page.getByRole("button", { name: /Refresh disk space/ }).count()), "live Refresh button still present");
+await check("BUG-03/04", "Storage Analytics is enabled in development without automatically re-indexing", () => use("/?page=storage", {}, async (page) => {
+  expect(await page.getByRole("button", { name: /Refresh disk space/ }).isVisible(), "live Storage is not shown");
   expect(!(await calls(page)).some((c) => c.cmd === "files_scan"), "files_scan triggered");
-  return "placeholder shown, no live controls";
+  return "live controls shown, no automatic scans";
+}));
+
+await check("STORAGE-PREVIEW", "Known-space cleanup requires an explicit preview", () => use("/?page=storage", {
+  overrides: {
+    app_ping: { commands: ["storage_volumes", "space_insights", "space_insights_preview"] },
+    storage_volumes: { supported: true, volumes: [] },
+    space_insights: { supported: true, measuredAt: "2026-12-16T00:00:00Z", measuredBytes: 100, complete: true, items: [
+      { id: "user-caches", label: "User cache", location: "~/Library/Caches", status: "measured", bytes: 100, fileCount: 1, sizeBasis: "allocated" },
+    ] },
+    space_insights_preview: { planId: "plan-e2e", kind: "cleanup", title: "Review cached file", actions: [
+      { actionId: "a1", action: "trash", fileId: "f1", name: "cache.tmp", from: "/Users/example/Library/Caches/cache.tmp", sizeBytes: 100 },
+    ], actionCount: 1, conflictCount: 0, totalBytes: 100, needsReplaceConfirmation: false, createdAt: "2026-12-16T00:00:00Z", expiresAt: "2099-12-16T00:00:00Z" },
+  },
+}, async (page) => {
+  await page.getByText("User cache").waitFor();
+  await page.getByRole("button", { name: "Preview cleanup" }).click();
+  await page.getByText("Review cached file").waitFor();
+  const invoked = await calls(page);
+  expect(invoked.some((c) => c.cmd === "space_insights_preview" && c.req?.ids?.[0] === "user-caches"), "preview request missing");
+  expect(!invoked.some((c) => c.cmd === "operation_apply" || c.cmd === "files_scan"), "preview unexpectedly applied or scanned files");
+  return "selected cache was previewed; nothing applied";
 }));
 
 await check("BUG-05", "To organise banner total matches the chip", () => use("/?page=scan&show=organise", {}, async (page) => {

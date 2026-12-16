@@ -73,11 +73,17 @@ import type { TransferItemsRequest } from "@bindings/TransferItemsRequest";
 import type { UndoRequest } from "@bindings/UndoRequest";
 import type { DuplicatesCheckStatus } from "@bindings/DuplicatesCheckStatus";
 import type { UpdateInfo } from "@bindings/UpdateInfo";
+import type { VolumeStorageSummary } from "@bindings/VolumeStorageSummary";
+import type { SpaceInsightsSummary } from "@bindings/SpaceInsightsSummary";
+import type { SpaceInsightsPreviewRequest } from "@bindings/SpaceInsightsPreviewRequest";
 import { call } from "./call";
 
 export const api = {
   appPing: () => call<PingResponse>("app_ping"),
   platformCapabilities: () => call<Capabilities>("platform_capabilities"),
+  storageVolumes: () => call<VolumeStorageSummary>("storage_volumes"),
+  spaceInsights: () => call<SpaceInsightsSummary>("space_insights"),
+  spaceInsightsPreview: (req: SpaceInsightsPreviewRequest) => call<Plan>("space_insights_preview", req),
   settingsGet: () => call<Settings>("settings_get"),
   settingsSet: (req: SettingsPatch) => call<Settings>("settings_set", req),
   operationCancel: (req: CancelRequest) => call<null>("operation_cancel", req),
