@@ -13,6 +13,7 @@ import { BACKEND_CONTRACT_VERSION } from "../backend/bootstrap";
 import { toAppError } from "../backend/call";
 import { useUpdateCheck } from "../components/UpdateBanner";
 import { FileViewSelector, useFileViewSize } from "../components/FileVisuals";
+import { LifetimeStats } from "../components/LifetimeStats";
 import { hasCommand } from "../backend/features";
 import type { OverviewSummary } from "@bindings/OverviewSummary";
 import { errorDetail } from "../lib/duplicates";
@@ -243,11 +244,7 @@ export function LiveSettings() {
         </select>
       </SettingRow>
       <h3 className="set-heading">What FilePorter has done for you</h3>
-      {overview ? <div className="set-stats">
-        <div><b>{fmt(overview.lifetime.bytesFreed)}</b><span>space freed</span></div>
-        <div><b>{overview.lifetime.duplicatesRemoved.toLocaleString()}</b><span>duplicates removed</span></div>
-        <div><b>{overview.lifetime.filesOrganised.toLocaleString()}</b><span>files organised</span></div>
-      </div> : <p className="small muted">Totals appear once FilePorter has organised or cleaned up files.</p>}
+      {overview ? <LifetimeStats lifetime={overview.lifetime} /> : <p className="small muted">Totals appear once FilePorter has organised or cleaned up files.</p>}
       {overview && <>
         <h3 className="set-heading">At a glance</h3>
         <dl className="set-facts">

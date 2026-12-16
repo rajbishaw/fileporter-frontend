@@ -5,8 +5,8 @@ import type { OperationKind } from "@bindings/OperationKind";
 import type { OperationSummary } from "@bindings/OperationSummary";
 import { api } from "../backend/api";
 import { cx } from "../lib/cx";
-import { fmt } from "../lib/format";
 import { Count, reducedMotion } from "./CountUp";
+import { LifetimeBytes } from "./LifetimeBytes";
 
 const WEEKS = 8;
 type Series = "duplicates" | "cleanup" | "organised";
@@ -76,7 +76,7 @@ export function SavingsWidget({ lifetime, revision, onOpen }: { lifetime?: Lifet
   return <section className="ovx-savings" aria-labelledby="ovx-savings-title">
     <div className="ovx-savings-total">
       <span className="ovx-savings-eyebrow"><Sparkles size={13} aria-hidden="true" /> <span id="ovx-savings-title">FilePorter has saved you</span></span>
-      <b className="ovx-savings-value"><Count value={lifetime?.bytesFreed} format={fmt} duration={1200} /></b>
+      <b className="ovx-savings-value"><LifetimeBytes value={lifetime?.bytesFreed} duration={1200} /></b>
       <span className="ovx-savings-sub">
         <Count value={lifetime?.duplicatesRemoved} /> duplicates removed · <Count value={lifetime?.filesOrganised} /> files organised
       </span>

@@ -1,5 +1,9 @@
 # FilePorter — Frontend → Backend Handoff
 
+## Backend update — 16 Dec 2026
+
+See the dated [backend-to-frontend handoff](./BACKEND_HANDOFF_2026-12-16.md) and its [detailed HTML report](./mole-integration-2026-12-16.html) for the latest backend changes, contract status and remaining gaps.
+
 ## Frontend update — 14–15 Dec 2026 (living section)
 
 > **How to use this section.** This is the running log between frontend and backend. Newest dates go first.
