@@ -6,8 +6,8 @@ import type { OperationStatus } from "@bindings/OperationStatus";
 import type { OperationSummary } from "@bindings/OperationSummary";
 import { api } from "../backend/api";
 import { cx } from "../lib/cx";
-import { fmt } from "../lib/format";
 import { Count } from "./CountUp";
+import { LifetimeBytes } from "./LifetimeBytes";
 
 
 export const KIND_ICONS: Record<OperationKind, LucideIcon> = { scan: Search, categorize: FolderInput, duplicates: Copy, rule: Wand2, undo: Undo2, cleanup: Trash2 };
@@ -55,7 +55,7 @@ export function ImpactSection({ lifetime }: { lifetime?: LifetimeTotals }) {
     </span>
     <div className="ovz-impact-main">
       <h2 id="ovz-impact-title" className="ovz-eyebrow">Your FilePorter impact</h2>
-      <p className="ovz-hero-number"><b><Count value={lifetime?.bytesFreed} format={fmt} duration={1300} /></b><span>Recovered</span></p>
+      <p className="ovz-hero-number"><b><LifetimeBytes value={lifetime?.bytesFreed} duration={1300} /></b><span>Recovered</span></p>
       <p className="ovz-hero-note">Space freed through confirmed file cleanup.</p>
     </div>
     <dl className="ovz-impact-stats">

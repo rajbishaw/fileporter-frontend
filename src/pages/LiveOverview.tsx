@@ -8,11 +8,13 @@ import { toAppError } from "../backend/call";
 import { onBackendEvent } from "../backend/events";
 import { hasCommand } from "../backend/features";
 import { withContextSort, type ScanFilter } from "../lib/navigation";
+import { staleScanMessages } from "../lib/scanStaleness";
 import type { PageKey } from "../types";
 import { useScope } from "../state/scope";
 import { fmt } from "../lib/format";
 import { useApp } from "../state/AppContext";
-import { ComputerAccessSection, disksFrom, useComputerAccess } from "../components/ComputerAccess";
+import { ComputerAccessSection, useComputerAccess } from "../components/ComputerAccess";
+import { useVolumeStorage } from "../components/VolumeStorage";
 import { Count } from "../components/CountUp";
 import { useKnownScans } from "../backend/knownScans";
 import { ActivityTimeline, ImpactSection, useActivityHistory } from "../components/Impact";
@@ -49,6 +51,7 @@ export function LiveOverview() {
   useEffect(() => { introPlayed = true; }, []);
   const { state, go, update } = useApp();
   const ping = state.backend?.ping;
+  const volumes = useVolumeStorage(ping);
   const [summary, setSummary] = useState<Slot<OverviewSummary>>({ loading: true });
   const access = useComputerAccess();
   const scope = useScope("cleanup");
@@ -56,7 +59,7 @@ export function LiveOverview() {
   const indexedBreakdown = useIndexedBreakdown(access.folders, summary.data);
   const history = useActivityHistory(summary.data);
   const folderCount = access.folders?.length;
-  // Granting or removing access changes which disks the backend reports, so reload the summary.
+  // Granting or removing access changes indexed-location information.
   const knownFolders = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (folderCount === undefined) return;
@@ -162,8 +165,6 @@ export function LiveOverview() {
   const dup = dupTotals.data?.checked ? dupTotals.data : undefined;
   const savings = (dup?.recoverableBytes ?? 0) + (large?.bytes ?? 0);
 
-  const disks = disksFrom(access.folders ?? [], o?.folders ?? []);
-  const mainDisk = disks.find((disk) => disk.system) ?? null;
   const hour = new Date().getHours();
   const greeting = hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -176,7 +177,7 @@ export function LiveOverview() {
           {scan?.stale && <button className="ovx-link ovz-hello-action" disabled={!!access.run} onClick={() => {
             const folder = access.folders?.find((item) => item.id === scan.folderId);
             if (folder) void access.index([folder]); else goScope("scan");
-          }}><RefreshCw size={12} className={access.run ? "spin-icon" : undefined} aria-hidden="true" /> {access.run ? `Rescanning ${access.run.current}…` : "Files changed · Rescan"}</button>}
+          }}><RefreshCw size={12} className={access.run ? "spin-icon" : undefined} aria-hidden="true" /> {access.run ? `Rescanning ${access.run.current}…` : staleScanMessages(scan.changedSinceScan).overview}</button>}
         </span>
         <h1>{greeting}</h1>
         <p>Here’s what FilePorter has done for you, and what’s worth tidying next.</p>
@@ -187,14 +188,13 @@ export function LiveOverview() {
 
       <div className="ovz-computer"><ComputerAccessSection access={access} /></div>
 
-      <DiskStorage disk={mainDisk} others={disks.filter((disk) => disk !== mainDisk)} breakdown={indexedBreakdown} onRefresh={async () => {
+      <DiskStorage volumes={volumes} breakdown={indexedBreakdown} onRefresh={async () => {
           // One refresh for both columns: fresh disk space, then re-index the indexed locations for current file types.
-          await reloadSummary();
+          await Promise.all([reloadSummary(), volumes.reload()]);
           if (indexedBreakdown.locations.length) await access.index(indexedBreakdown.locations);
         }}
         onIndex={(folders) => { void access.index(folders); }} indexing={!!access.run}
-        onCategories={(kind) => goScope("scan", withContextSort({ kind }))}
-        emptyText={access.folders?.length ? "Disk space for your startup disk appears once a location on it is authorised." : "Disk space appears once you authorise a location on this computer."} />
+        onCategories={(kind) => goScope("scan", withContextSort({ kind }))} />
 
       <section className="ovz-opps-wrap" aria-labelledby="ov-insights-title">
         <div className="ovz-section-head">

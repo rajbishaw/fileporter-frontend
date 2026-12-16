@@ -94,5 +94,5 @@ export function locationSearch(page: PageKey, filter: ScanFilter | null): string
   return `?${params.toString()}`;
 }
 
-/** Pages in a "Soon" sidebar group that already work in the desktop app. */
-export const LIVE_DESKTOP_PAGES: ReadonlySet<PageKey> = new Set<PageKey>([]);
+/** Storage Analytics is available only in the desktop development build. */
+export const LIVE_DESKTOP_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(import.meta.env?.DEV ? ["storage"] : []);

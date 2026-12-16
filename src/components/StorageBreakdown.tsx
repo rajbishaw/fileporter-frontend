@@ -9,8 +9,8 @@ import { forgetScan, useKnownScans } from "../backend/knownScans";
 import { CATEGORY_LABELS, KIND_COLORS } from "../lib/categoryFiles";
 import { cx } from "../lib/cx";
 import { fmt } from "../lib/format";
-import type { DiskInfo } from "./ComputerAccess";
-import { Count, reducedMotion } from "./CountUp";
+import { reducedMotion } from "./CountUp";
+import { VolumeList, type useVolumeStorage } from "./VolumeStorage";
 
 const pathKey = (path: string) => path.replace(/[\\/]+$/, "").normalize("NFC").toLowerCase();
 const isInside = (child: string, parent: string) => { const c = pathKey(child); const p = pathKey(parent); return c !== p && (c.startsWith(`${p}/`) || c.startsWith(`${p}\\`)); };
@@ -96,19 +96,16 @@ const REVEAL_DURATION = 1700;
 /** Inverse of the reveal's ease-out (1 - (1 - t)^3): when the sweep reaches a given fraction of the bar. */
 const sweepTime = (fraction: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, fraction)));
 
-/**
- * Overview → Storage · Entire computer. The bar is the whole disk: scanned file types as coloured segments,
- * the rest of the used space as "Other used space", and the empty track as available space.
- */
-export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, onIndex, indexing, emptyText }: {
-  disk: DiskInfo | null; others: DiskInfo[]; breakdown: Breakdown; onCategories: (kind: FileKind) => void; onRefresh: () => Promise<void>;
-  onIndex: (folders: GrantedFolder[]) => void; indexing: boolean; emptyText: string;
+/** Live volume statistics and the file-type breakdown of indexed locations. */
+export function DiskStorage({ volumes, breakdown, onCategories, onRefresh, onIndex, indexing }: {
+  volumes: ReturnType<typeof useVolumeStorage>; breakdown: Breakdown; onCategories: (kind: FileKind) => void; onRefresh: () => Promise<void>;
+  onIndex: (folders: GrantedFolder[]) => void; indexing: boolean;
 }) {
   const panel = useRef<HTMLElement>(null);
   // "all" = every indexed location combined; otherwise one location's own files.
   const [focusId, setFocusId] = useState<string>("all");
   const focused = focusId === "all" ? null : breakdown.indexed.find((folder) => folder.id === focusId) ?? null;
-  const revealKey = `${disk?.key ?? ""}:${breakdown.key}:${breakdown.loading}:${focused?.id ?? "all"}`;
+  const revealKey = `${breakdown.key}:${breakdown.loading}:${focused?.id ?? "all"}`;
   const [phase, setPhase] = useState<"idle" | "reveal" | "done">(() => revealedDisks.has(revealKey) || reducedMotion() ? "done" : "idle");
   const [replay, setReplay] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -117,7 +114,6 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
   const [hover, setHover] = useState<string | null>(null);
   const inFlight = useRef(false);
   useEffect(() => {
-    if (!disk) return;
     if (reducedMotion()) { setPhase("done"); return; }
     if (revealedDisks.has(revealKey) && replay === 0) { setPhase("done"); return; }
     setPhase("idle");
@@ -132,7 +128,7 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
     const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); start(); } }, { threshold: 0.3 });
     observer.observe(element);
     return () => { observer.disconnect(); window.clearTimeout(timer); };
-  }, [revealKey, replay, !!disk]);
+  }, [revealKey, replay]);
   useEffect(() => {
     if (!refreshedAt) return;
     const timer = window.setTimeout(() => setRefreshedAt(null), 3000);
@@ -156,12 +152,7 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
     }
   };
 
-  const total = disk?.total ?? 0;
-  const free = disk?.free ?? 0;
-  const used = Math.max(0, total - free);
-  const base = Math.max(total, 1);
-  // The colourful bar is the indexed files by type (latest scan), scaled to those files. Scaled to the whole disk,
-  // a folder's few MB would vanish next to hundreds of GB; the disk itself is the figures and meter on the left.
+  // The coloured bar covers indexed files only, not whole volumes.
   const categories = [...(focused ? breakdown.byFolder.get(focused.id) ?? [] : breakdown.categories)].filter((c) => c.totalBytes > 0).sort((a, b) => b.totalBytes - a.totalBytes);
   const names = focused ? [focused.displayName] : breakdown.locations.map((folder) => folder.displayName);
   const where = names.length <= 2 ? names.join(" and ") : `${names.length} locations`;
@@ -176,10 +167,7 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
       width, center: start * 100 + width / 2, share: c.totalBytes / indexedBytes, delay: REVEAL_DELAY + sweepTime(start) * REVEAL_DURATION };
   });
   const hovered = segments.find((c) => c.key === hover);
-  const instant = phase === "done";
   const counting = phase === "reveal";
-  const countProps = { instant, delay: counting ? REVEAL_DELAY : 0, duration: counting ? REVEAL_DURATION : 650 };
-  const value = (n: number) => (phase === "idle" ? 0 : n);
   const pct = (n: number) => (n > 0 && n < 0.01 ? "<1%" : `${Math.round(n * 100)}%`);
 
   const selector = breakdown.indexed.length > 1 && (breakdown.indexed.length <= 3
@@ -194,30 +182,20 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
         </select>
       </label>);
 
-  return <section ref={panel} className={`sto storage-${disk ? phase : "done"}`} aria-labelledby="ov-storage-title" aria-busy={refreshing}>
+  return <section ref={panel} className={`sto storage-${phase}`} aria-labelledby="ov-storage-title" aria-busy={refreshing}>
     {refreshError && <div className="op-banner err ov-refresh-error" role="alert"><div className="op-banner-body"><span>{refreshError}</span></div>
       <button className="btn sm" disabled={refreshing} onClick={() => { void refresh(); }}>Try again</button>
       <button className="op-dismiss" aria-label="Dismiss" onClick={() => setRefreshError(null)}>×</button></div>}
     <div className="sto-head">
-      <h2 id="ov-storage-title">Storage{disk && <span>{disk.label}</span>}</h2>
+      <h2 id="ov-storage-title">Storage</h2>
       <span className="ov-refresh-status" role="status">{refreshing ? "Refreshing…" : refreshedAt ? "Updated" : ""}</span>
       <button type="button" className={`ov-refresh${refreshing ? " spinning" : ""}`} onClick={() => { void refresh(); }} disabled={refreshing}
         aria-label={refreshing ? "Refreshing storage" : "Refresh disk space and indexed files"} title="Refresh disk space and indexed files"><RefreshCw size={13} aria-hidden="true" /></button>
     </div>
     <div className="sto-grid">
       <div className="sto-disk">
-        {disk ? <>
-          <div className="sto-files-head"><span className="sto-label">Disk usage</span></div>
-          <p className="sto-files-sum"><b><Count value={value(used)} format={fmt} {...countProps} /></b><span>used of {fmt(total)}</span></p>
-          <div className="sto-meter" role="img" aria-label={`${pct(used / base)} of the disk used, ${pct(free / base)} available`}>
-            <i className="used" style={{ width: `${phase === "idle" ? 0 : (used / base) * 100}%` }} /><i className="free" />
-          </div>
-          <dl className="sto-figs">
-            <div><dt><span className="sto-dot used" />Used</dt><dd>{pct(used / base)}</dd></div>
-            <div><dt><span className="sto-dot free" />Available</dt><dd><Count value={value(free)} format={fmt} {...countProps} /></dd></div>
-          </dl>
-          {others.length > 0 && <p className="sto-others">{others.map((other) => <span key={other.key}><b>{other.label}</b> {fmt(other.free)} free of {fmt(other.total)}</span>)}</p>}
-        </> : <p className="sto-note">{emptyText}</p>}
+        <div className="sto-files-head"><span className="sto-label">Local volumes</span></div>
+        <VolumeList {...volumes} />
       </div>
 
       <div className="sto-files">
@@ -227,7 +205,7 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
         </div>
         {segments.length ? <>
           <p className="sto-files-sum" title={(focused ? [focused] : breakdown.locations).map((folder) => folder.path).join("\n")}>
-            <b>{fmt(indexedBytes)}</b><span>{indexedFiles.toLocaleString()} files{used > 0 && !focused && ` · ${pct(Math.min(1, indexedBytes / used))} of used space`}{focused && ` · ${focused.displayName}`}</span>
+            <b>{fmt(indexedBytes)}</b><span>{indexedFiles.toLocaleString()} files{focused && ` · ${focused.displayName}`}</span>
           </p>
           <div className="ov-bar-track sto-bar" onMouseLeave={() => setHover(null)}>
             <div className={`ov-bar${hover ? " has-hover" : ""}`} role="group" aria-label="Indexed files by type" style={{ animationDuration: `${REVEAL_DURATION}ms`, animationDelay: `${REVEAL_DELAY}ms` }}>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AlertTriangle, Check, Info, Laptop, ShieldCheck, X } from "lucide-react";
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir, videoDir } from "@tauri-apps/api/path";
 import type { AppError } from "@bindings/AppError";
-import type { FolderSpace } from "@bindings/FolderSpace";
 import type { GrantedFolder } from "@bindings/GrantedFolder";
 import type { PingResponse } from "@bindings/PingResponse";
 import { api } from "../backend/api";
@@ -65,31 +64,6 @@ function coverage(location: StandardLocation, folders: GrantedFolder[]): Coverag
   if (exact) return exact.available ? { state: "granted", folder: exact } : { state: "unavailable", folder: exact };
   const parent = folders.find((folder) => folder.available && inside(location.path!, folder.path));
   return parent ? { state: "covered", folder: parent } : { state: "missing" };
-}
-
-/** Which disk a folder lives on, from its path: the startup disk, or a named external/other drive. */
-function volumeOf(path: string): { key: string; label: string; system: boolean } {
-  const drive = /^([a-zA-Z]):[\\/]/.exec(path);
-  if (drive) { const letter = drive[1].toUpperCase(); return { key: letter, label: `Drive ${letter}:`, system: letter === "C" }; }
-  const mounted = /^\/(Volumes|media\/[^/]+|mnt)\/([^/]+)/.exec(path);
-  if (mounted) return { key: `${mounted[1]}/${mounted[2]}`, label: mounted[2], system: false };
-  return { key: "/", label: "Startup disk", system: true };
-}
-
-export interface DiskInfo { key: string; label: string; system: boolean; total: number; free: number; folders: string[] }
-
-/** Real disk figures reported by the backend for the disks that hold authorised folders. */
-export function disksFrom(folders: GrantedFolder[], spaces: FolderSpace[]): DiskInfo[] {
-  const disks = new Map<string, DiskInfo>();
-  for (const space of spaces) {
-    const folder = folders.find((item) => item.id === space.folderId);
-    if (!folder || !space.available || !space.totalBytes || space.freeBytes === undefined) continue;
-    const volume = volumeOf(folder.path);
-    const known = disks.get(volume.key);
-    if (known) known.folders.push(folder.displayName);
-    else disks.set(volume.key, { ...volume, total: space.totalBytes, free: Math.min(space.totalBytes, Math.max(0, space.freeBytes)), folders: [folder.displayName] });
-  }
-  return [...disks.values()].sort((a, b) => Number(b.system) - Number(a.system));
 }
 
 interface IndexRun { current: string; index: number; count: number; files: number; operationId?: string; done: string[]; failed: { name: string; message: string }[] }

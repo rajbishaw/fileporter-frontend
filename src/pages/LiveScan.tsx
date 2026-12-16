@@ -21,6 +21,7 @@ import { FilePreview } from "../components/FileVisuals";
 import { fmt } from "../lib/format";
 import { CATEGORY_LABELS, KIND_COLORS, createThumbnailLoader, fileDate, fileType, inferFileKind } from "../lib/categoryFiles";
 import { FOCUS_LABELS, LARGE_FILE_BYTES, withContextSort, type OrganizeFocus, type ScanFilter } from "../lib/navigation";
+import { staleScanMessages } from "../lib/scanStaleness";
 import type { DuplicateGroup } from "@bindings/DuplicateGroup";
 import type { PlannedAction } from "@bindings/PlannedAction";
 import { useApp } from "../state/AppContext";
@@ -392,7 +393,7 @@ export function LiveScan() {
   const status: { tone: DupTone; label: string } = scanning ? { tone: "info", label: "Scanning" }
     : scan.status === "failed" ? { tone: "err", label: "Last scan failed" }
     : scan.status === "cancelled" ? { tone: "warn", label: "Scan cancelled" }
-    : stale ? { tone: "warn", label: "Out of date" } : { tone: "ok", label: "Up to date" };
+    : stale ? { tone: "warn", label: staleScanMessages(scan.summary?.changedSinceScan, changedFolder === scanFolderId).status } : { tone: "ok", label: "Up to date" };
   const focusCounts: Record<OrganizeFocus, number | undefined> = { organise: counts.organise, duplicates: counts.duplicateFiles, large: counts.large };
   const sizeFilters = activeFilters.filter((filter) => filter.key === "min" || filter.key === "max").length;
   const dateFilters = activeFilters.length - sizeFilters;
@@ -452,8 +453,17 @@ export function LiveScan() {
             <RefreshCw size={12} aria-hidden="true" /> Rescan</button>}
         </>}
       </section> : null}
-      {!scanning && summary && stale && <div className="scn-note warn" role="status"><i className="scn-dot" aria-hidden="true" /><span>Files have changed since your last scan.</span>
+      {!scanning && summary && stale && <div className="scn-note warn" role="status"><i className="scn-dot" aria-hidden="true" /><span>{staleScanMessages(summary.changedSinceScan, changedFolder === summary.folderId).scan}</span>
         <button className="btn sm" disabled={busy} onClick={() => { void start(false, summary.folderId); }}>Rescan</button></div>}
+      {!scanning && summary && summary.skippedProtectedCount > 0 && <div className="scn-note warn" role="status">
+        <Info size={14} aria-hidden="true" />
+        <span>
+          {summary.skippedProtected.some((path) => path.reason === "cloud") && <>Cloud storage locations were skipped so online-only files aren’t downloaded. </>}
+          {summary.skippedProtected.some((path) => path.reason === "tcc" || path.reason === "permission") && <>Some protected folders need access and weren’t scanned. </>}
+          {summary.skippedProtected.some((path) => path.reason === "unavailable") && <>Some folders were unavailable and weren’t scanned. </>}
+          {summary.skippedProtectedCount > summary.skippedProtected.length && "Additional skipped locations aren’t listed here."}
+        </span>
+      </div>}
       {scan.status === "cancelled" && <div className="scn-note" role="status"><span>Scan cancelled. Your previous results are still shown.</span></div>}
       {scan.status === "failed" && !scan.error && <div className="scn-note err" role="alert"><XCircle size={14} aria-hidden="true" /><span>The scan failed. Check the application logs, then try again.</span></div>}
 
