@@ -66,7 +66,7 @@ export function SpaceInsights({ ping }: { ping?: PingResponse | null }) {
       <button className="btn sm" disabled={loading} onClick={() => { void reload(); }}>{loading ? "Measuring…" : "Refresh"}</button>
     </div>
     {error && <p className="sto-note" role="alert">Couldn’t measure known locations. {error}</p>}
-    {!summary && !error && <p className="sto-note">Measuring known locations…</p>}
+    {!summary && !error && <p className="sto-note">Measuring known locations… Large folders can take longer.</p>}
     {summary && <InsightRows summary={summary} os={ping.os} canPreview={canPreview} busy={flow.busy || !!flow.operationId}
       onPreview={(id) => { void flow.preview(() => api.spaceInsightsPreview({ ids: [id] })); }} />}
     <PlanStatus flow={flow} runningLabel="Moving selected files to Trash" />
