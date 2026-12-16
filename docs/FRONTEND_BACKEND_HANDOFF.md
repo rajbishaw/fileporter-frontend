@@ -1916,3 +1916,9 @@ Needed: `folders_create { parentFolderId, name } -> GrantedFolder` (create + gra
 - **B-18** `overview_summary.duplicates.fileCount` (98,622) disagrees with `duplicates_list` (34 files / 17 groups) for the same scan.
 - **B-19** `Plan.byKind` per-type totals on `categorize_preview`, so the Type dropdown needs one preview instead of eight.
 Details and priorities: backend repo `docs/frontend/handoff-cleanup-revamp.md` (branch `frontend-handoff`).
+
+### 2026-12-16 — E2E fixes; Storage Analytics deferred; new B-20
+- Fixed all 16 findings of the 15 Dec E2E run (see `reports/e2e-2026-12-16/index.html`; `npm run e2e:checks` → 21/21).
+- **Storage Analytics is locked for the next release**; B-5 moves with it (Overview keeps `overview_summary.folders`).
+- **B-20** `suggestions_totals({ scanIds })` — per-scan totals in one call; the Large empty state and Overview call `suggestions_list` once per indexed location today.
+- Backend doc: `docs/frontend/handoff-2026-12-16.md` (backend repo, branch `frontend-handoff`).

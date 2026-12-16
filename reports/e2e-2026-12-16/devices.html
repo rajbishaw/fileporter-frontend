@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · Nearby Devices</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>Nearby Devices</h1>
+  <p class="sub">URL <code>/?page=devices</code> · 22 interactions · 31 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>9</b><span><span class="b ok">Changed UI</span></span></div><div class="kpi"><b>7</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>2</b><span><span class="b ok">Opened UI</span></span></div><div class="kpi"><b>1</b><span><span class="b mute">Disabled</span></span></div><div class="kpi"><b>1</b><span><span class="b warn">Not clickable</span></span></div><div class="kpi"><b>2</b><span><span class="b ok">Navigated</span></span></div></div>
+  <h2>Findings on this screen (1)</h2><div class="bug ok" id="BUG-10"><h4><span class="b info">low</span> <span class="b ok">Fixed</span> BUG-10 · Device details clipped</h4>
+  <div class="meta">Page: Nearby Devices</div>
+  <p></p><p><b>Fix:</b> Details take the full card width and values wrap.</p><p><b>Verified by:</b> <code>BUG-10</code></p></div>
+  <h2>Screen on load</h2><img class="shot" src="shots/devices-page.png" alt="">
+  
+  <details><summary>Backend calls on load (26)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, devices_discover_start, app_ping, platform_capabilities, settings_get, devices_list, devices_discover_stop, devices_list, devices_list, scans_latest, app_update_check, device_self</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/devices-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/devices-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/devices-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-013-after.png">after screenshot</a></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/devices-014.png" alt="" loading="lazy"></td>
+    <td><b>Search again</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">devices_discover_start<br>devices_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/devices-015.png" alt="" loading="lazy"></td>
+    <td><b>Details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-015-after.png">after screenshot</a></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/devices-016.png" alt="" loading="lazy"></td>
+    <td><b>Pair</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono">pair_request</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/devices-017.png" alt="" loading="lazy"></td>
+    <td><b>Details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-017-after.png">after screenshot</a></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/devices-018.png" alt="" loading="lazy"></td>
+    <td><b>Pair</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono">pair_request</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/devices-019.png" alt="" loading="lazy"></td>
+    <td><b>e.g. 192.168.1.24</b><br><code>input[text]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">devices_add_manual</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/devices-020.png" alt="" loading="lazy"></td>
+    <td><b>47800</b><br><code>input[text]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/devices-021.png" alt="" loading="lazy"></td>
+    <td><b>Add device</b><br><code>button</code></td>
+    <td><span class="b mute">Disabled</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/devices-022.png" alt="" loading="lazy"></td>
+    <td><b>Copy address 192.168.1.24</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/devices-023.png" alt="" loading="lazy"></td>
+    <td><b>Connection details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-023-after.png">after screenshot</a></td></tr><tr><td class="muted">14</td><td></td>
+    <td><b>Copy 192.168.1.24</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/devices-025.png" alt="" loading="lazy"></td>
+    <td><b>Details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-025-after.png">after screenshot</a></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/devices-026.png" alt="" loading="lazy"></td>
+    <td><b>Forget</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/devices-027.png" alt="" loading="lazy"></td>
+    <td><b>Send files</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Nearby Devices → Transfers (tab: Send)</span></td>
+    <td class="mono">devices_discover_stop</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/devices-028.png" alt="" loading="lazy"></td>
+    <td><b>Details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-028-after.png">after screenshot</a></td></tr><tr><td class="muted">19</td><td><img class="thumb" src="shots/devices-029.png" alt="" loading="lazy"></td>
+    <td><b>Forget</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">20</td><td><img class="thumb" src="shots/devices-030.png" alt="" loading="lazy"></td>
+    <td><b>Send files</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Nearby Devices → Transfers (tab: Send)</span></td>
+    <td class="mono">devices_discover_stop</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">21</td><td><img class="thumb" src="shots/devices-031.png" alt="" loading="lazy"></td>
+    <td><b>Details</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/devices-031-after.png">after screenshot</a></td></tr><tr><td class="muted">22</td><td><img class="thumb" src="shots/devices-032.png" alt="" loading="lazy"></td>
+    <td><b>Forget</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

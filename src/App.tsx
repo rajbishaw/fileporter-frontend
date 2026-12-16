@@ -3,7 +3,7 @@ import { isProductionApp } from "./backend/build";
 import { useEffect, useRef } from "react";
 import { bootstrapBackend } from "./backend/bootstrap";
 import { isDesktop } from "./backend/call";
-import { isOrganizePage } from "./lib/navigation";
+import { isOrganizePage, LIVE_DESKTOP_PAGES } from "./lib/navigation";
 import { ScopeGate } from "./components/ScopeGate";
 import { startKnownScans } from "./backend/knownScans";
 import { ModalHost } from "./components/ModalHost";
@@ -84,7 +84,9 @@ function ActivePageContent() {
     const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "storage" ? LiveStorage : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" || state.page === "transfers" ? TransfersWorkspace : null;
     return (
       <div key={state.page} className="page-transition">
-        {LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}
+        {page.future && !LIVE_DESKTOP_PAGES.has(state.page)
+          ? <div className="empty future-empty"><b>{page.title} is coming in a future release</b><p>It isn’t available in this version yet.</p></div>
+          : LiveBody ? <LiveBody /> : <div className="empty">This feature is not connected yet. No sample data is shown.</div>}
       </div>
     );
   }
@@ -201,10 +203,11 @@ function Shell() {
   }, [modal, closeModal, requestShortcut]);
 
   const production = isProductionApp();
-  const mode = production ? "normal" : state.mode;
+  // The Mode/Platform switches are prototype tools: the desktop app always runs in normal mode.
+  const mode = production || isDesktop() ? "normal" : state.mode;
   return (
     <div className={`app-shell ${mode}-mode`}>
-      {!production && <TopBar />}
+      {!production && !isDesktop() && <TopBar />}
       <div className="stage">
         <div className="window">
           <div

@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "e2e:checks": "node e2e/checks.mjs",
+    "e2e:crawl": "node e2e/crawl.mjs reports/.e2e-raw",
+    "e2e": "node e2e/checks.mjs && node e2e/crawl.mjs reports/.e2e-raw"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -22,6 +25,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.0.16"

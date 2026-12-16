@@ -7,7 +7,7 @@ import type { FileSortKey } from "@bindings/FileSortKey";
 import { api } from "../backend/api";
 import { isAppError, toAppError } from "../backend/call";
 import { onBackendEvent, track } from "../backend/events";
-import { forgetScan } from "../backend/knownScans";
+import { forgetScan, useKnownScans } from "../backend/knownScans";
 import { useScope } from "../state/scope";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Copy, Filter, FolderInput, FolderOpen, HardDrive, Info, RefreshCw, Search, SlidersHorizontal, X, XCircle } from "lucide-react";
 import type { CleanupAction } from "@bindings/CleanupAction";
@@ -119,13 +119,13 @@ export function LiveScan() {
     return () => { active = false; };
   }, [scanId, scan.status, listRevision]);
   /** Exact per-type totals of the organise plan, so counts match the "To organise" filter. */
-  const [organiseKinds, setOrganiseKinds] = useState<Map<FileKind, { count: number; bytes: number }> | null>(null);
+  const [organiseKinds, setOrganiseKinds] = useState<Map<FileKind, { count: number; bytes: number; planId: string }> | null>(null);
   useEffect(() => {
     setOrganiseKinds(null);
     if (focus !== "organise" || !scanId || scan.status === "scanning") return;
     let active = true;
     const kinds = ["document", "image", "video", "audio", "archive", "code", "other"] as const;
-    Promise.all(kinds.map((k) => api.categorizePreview({ scanId, kinds: [k] }).then((plan) => [k, { count: plan.actionCount, bytes: plan.totalBytes }] as const)))
+    Promise.all(kinds.map((k) => api.categorizePreview({ scanId, kinds: [k] }).then((plan) => [k, { count: plan.actionCount, bytes: plan.totalBytes, planId: plan.planId }] as const)))
       .then((rows) => { if (active) setOrganiseKinds(new Map(rows)); })
       .catch(() => { if (active) setOrganiseKinds(null); });
     return () => { active = false; };
@@ -143,7 +143,9 @@ export function LiveScan() {
   }, [focusList.data]);
   const organiseFiles = useMemo(() => (focusList.data?.groups[0]?.files ?? []).filter((file) => !kind || file.fileKind === kind), [focusList.data, kind]);
   const organiseLoaded = useMemo(() => ({ count: organiseFiles.length, bytes: organiseFiles.reduce((sum, file) => sum + file.sizeBytes, 0) }), [organiseFiles]);
-  const organiseTotal = organiseKinds ? (kind ? organiseKinds.get(kind) : [...organiseKinds.values()].reduce((sum, v) => ({ count: sum.count + v.count, bytes: sum.bytes + v.bytes }), { count: 0, bytes: 0 })) : undefined;
+  // All types: the full plan's own totals (summing per-type previews can disagree with it). One type: that type's preview.
+  const organiseTotal = kind ? organiseKinds?.get(kind)
+    : focusList.data?.bytes !== undefined ? { count: focusList.data.files, bytes: focusList.data.bytes } : undefined;
   const organiseFolders = useMemo(() => {
     const byFolder = new Map<string, { path: string; name: string; kind: FileKind; count: number; bytes: number }>();
     for (const file of organiseFiles) {
@@ -156,6 +158,22 @@ export function LiveScan() {
     }
     return [...byFolder.values()].sort((a, b) => b.count - a.count);
   }, [organiseFiles, focusList.data]);
+  /** When this location has no large files, find indexed locations that do (e.g. Desktop indexed on its own). */
+  const known = useKnownScans();
+  const [largeElsewhere, setLargeElsewhere] = useState<{ folderId: string; name: string; count: number }[]>([]);
+  const noLargeHere = focus === "large" && counts.large === 0;
+  const otherScans = Object.values(known).filter((item) => item.scanId !== scanId).map((item) => `${item.folderId}:${item.scanId}`).join(",");
+  useEffect(() => {
+    setLargeElsewhere([]);
+    if (!noLargeHere || !otherScans || !hasCommand(state.backend?.ping, "suggestions_list")) return;
+    let active = true;
+    const others = Object.values(known).filter((item) => item.scanId !== scanId);
+    Promise.all(others.map((item) => api.suggestionsList({ scanId: item.scanId, limit: 1 })
+      .then((page) => ({ folderId: item.folderId, name: item.folderName, count: page.totals.find((t) => t.kind === "large")?.count ?? 0 }))
+      .catch(() => null)))
+      .then((rows) => { if (active) setLargeElsewhere(rows.filter((row): row is { folderId: string; name: string; count: number } => !!row && row.count > 0).sort((a, b) => b.count - a.count)); });
+    return () => { active = false; };
+  }, [noLargeHere, otherScans, scanId, state.backend?.ping]);
   /** Runs the duplicate check for this location in place, then reloads the list. */
   const [dupCheck, setDupCheck] = useState<{ done: number; total?: number } | null>(null);
   const checkDuplicates = async () => {
@@ -174,6 +192,9 @@ export function LiveScan() {
   const applyOrganise = async () => {
     if (!scanId) return;
     if (!kind && focusList.data?.planId) { await organise.applyPlan(focusList.data.planId); return; }
+    // Apply the same plan whose numbers are on screen; the backend rejects it (E_PLAN_STALE) if files changed since.
+    const shown = kind ? organiseKinds?.get(kind)?.planId : undefined;
+    if (shown) { await organise.applyPlan(shown); return; }
     try {
       const plan = await api.categorizePreview({ scanId, ...(kind ? { kinds: [kind] } : {}) });
       if (plan.needsReplaceConfirmation) { organise.setError({ code: "E_INVALID_INPUT", message: "Some moves would replace existing files. Set name clashes to “Keep both” in Settings and try again.", retryable: false } as AppError); return; }
@@ -523,7 +544,10 @@ export function LiveScan() {
               <Search size={20} strokeWidth={1.6} aria-hidden="true" />
               {narrowed
                 ? <><b>{query && !kind && !activeFilters.length ? `No files named “${query}”` : "No files match"}</b><p>Try a different name, file type or filter.</p><button className="btn sm" onClick={() => { setQuery(""); setKind(""); clearFilters(); }}>Clear search and filters</button></>
-                : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
+                : focus === "large" ? <><b>No large files</b><p>Nothing in this folder is over {fmt(LARGE_FILE_BYTES)}.</p>
+                  {largeElsewhere.length > 0 && <span className="row scn-elsewhere">{largeElsewhere.slice(0, 3).map((item) => <button key={item.folderId} type="button" className="btn sm pri" onClick={() => scope.showLocation(item.folderId)}>{item.count.toLocaleString()} in {item.name} · Show</button>)}</span>}
+                  {largeElsewhere.length > 0 && <p className="small muted">macOS can keep FilePorter out of Desktop, Documents and Pictures inside your home folder. Allow Full Disk Access in System Settings → Privacy &amp; Security, then rescan.</p>}
+                  <button className="btn sm" onClick={clearContext}>Show all files</button></>
                 : focus === "duplicates" ? <><b>No duplicate files</b><p>Check this folder for identical copies, or show all files.</p><span className="row"><button className="btn sm pri" disabled={!!dupCheck} onClick={() => { void checkDuplicates(); }}>{dupCheck ? `Checking${dupCheck.total ? ` ${Math.round((dupCheck.done / dupCheck.total) * 100)}%` : ""}…` : "Check for duplicates"}</button><button className="btn sm" onClick={clearContext}>Show all files</button></span></>
                 : focus === "organise" ? <><b>Nothing to organise</b><p>Every file is already in its category folder.</p><button className="btn sm" onClick={clearContext}>Show all files</button></>
                 : <><b>This folder has no files</b><p>Choose another folder to browse its files.</p></>}
@@ -641,7 +665,7 @@ function ScanRow({ file, selected, disabled, onSelect, preview, location, flags,
 }
 
 interface FocusGroup { id: string; files: FileItem[]; group?: DuplicateGroup }
-interface FocusData { groups: FocusGroup[]; next?: string; planId?: string; files: number; groupCount: number; destinations: Map<string, string> }
+interface FocusData { groups: FocusGroup[]; next?: string; planId?: string; files: number; bytes?: number; groupCount: number; destinations: Map<string, string> }
 
 function actionFile(action: PlannedAction): FileItem {
   return { id: action.fileId, name: action.name, path: action.from, location: [], sizeBytes: action.sizeBytes,
@@ -674,7 +698,7 @@ function useFocusFiles(focus: OrganizeFocus | undefined, scanId: string | undefi
       ? api.duplicatesList({ scanId, limit: 50 }).then((page) => ({
         groups: page.items.map((group) => ({ id: group.groupId, files: group.files, group })), next: page.nextCursor,
         files: page.fileCount, groupCount: page.groupCount, destinations: new Map() }))
-      : api.categorizePreview({ scanId }).then((plan) => withActions({ groups: [], planId: plan.planId, files: plan.actionCount, groupCount: 1, destinations: new Map() }, plan.actions, plan.nextActionsCursor));
+      : api.categorizePreview({ scanId }).then((plan) => withActions({ groups: [], planId: plan.planId, files: plan.actionCount, bytes: plan.totalBytes, groupCount: 1, destinations: new Map() }, plan.actions, plan.nextActionsCursor));
     load.then((value) => { if (id === request.current) setData(value); })
       .catch((e: unknown) => { if (id === request.current) setError(errorOf(e)); })
       .finally(() => { if (id === request.current) setLoading(false); });

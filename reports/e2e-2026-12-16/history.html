@@ -1,0 +1,158 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · History &amp; Undo</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>History &amp; Undo</h1>
+  <p class="sub">URL <code>/?page=history</code> · 33 interactions · 41 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>21</b><span><span class="b ok">Changed UI</span></span></div><div class="kpi"><b>2</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>2</b><span><span class="b warn">Not clickable</span></span></div><div class="kpi"><b>7</b><span><span class="b ok">Opened UI</span></span></div><div class="kpi"><b>1</b><span><span class="b mute">Disabled</span></span></div></div>
+  <h2>Findings on this screen (1)</h2><div class="bug ok" id="BUG-14"><h4><span class="b info">ux</span> <span class="b ok">Fixed</span> BUG-14 · “Clean up…” name clash</h4>
+  <div class="meta">Page: History &amp; Undo</div>
+  <p></p><p><b>Fix:</b> Renamed to “Trim history…”.</p><p><b>Verified by:</b> <code>BUG-14</code></p></div>
+  <h2>Screen on load</h2><img class="shot" src="shots/history-page.png" alt="">
+  
+  <details><summary>Backend calls on load (24)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, history_list, app_ping, platform_capabilities, settings_get, devices_list, history_list, devices_list, scans_latest, app_update_check</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/history-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/history-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/history-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/history-013-after.png">after screenshot</a></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/history-014.png" alt="" loading="lazy"></td>
+    <td><b>Search history</b><br><code>input[search]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/history-015-o0.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> All types<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/history-015-o1.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Scan<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/history-015-o2.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Organise<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/history-015-o3.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Duplicates<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/history-015-o4.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Rule<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/history-015-o5.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Undo<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/history-015-o6.png" alt="" loading="lazy"></td>
+    <td><b>Filter by type</b><br><span class="muted">option:</span> Clean-up<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/history-016-o0.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> All statuses<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/history-016-o1.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Running<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">14</td><td><img class="thumb" src="shots/history-016-o2.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Completed<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/history-016-o3.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Partly completed<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/history-016-o4.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Cancelled<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/history-016-o5.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Failed<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/history-016-o6.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Undone<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">19</td><td><img class="thumb" src="shots/history-016-o7.png" alt="" loading="lazy"></td>
+    <td><b>Filter by status</b><br><span class="muted">option:</span> Partly undone<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">20</td><td><img class="thumb" src="shots/history-017.png" alt="" loading="lazy"></td>
+    <td><b>From date</b><br><code>input[date]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">21</td><td><img class="thumb" src="shots/history-018.png" alt="" loading="lazy"></td>
+    <td><b>To date</b><br><code>input[date]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">22</td><td><img class="thumb" src="shots/history-019.png" alt="" loading="lazy"></td>
+    <td><b>Trim history…</b><br><code>summary</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/history-019-after.png">after screenshot</a></td></tr><tr><td class="muted">23</td><td></td>
+    <td><b>Days</b><br><code>input[number]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">24</td><td></td>
+    <td><b>(no accessible name)</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">25</td><td><img class="thumb" src="shots/history-022.png" alt="" loading="lazy"></td>
+    <td><b>Undo</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">26</td><td><img class="thumb" src="shots/history-023.png" alt="" loading="lazy"></td>
+    <td><b>More actions for Screenshots to Pictures</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">27</td><td><img class="thumb" src="shots/history-024.png" alt="" loading="lazy"></td>
+    <td><b>Undo</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">28</td><td><img class="thumb" src="shots/history-025.png" alt="" loading="lazy"></td>
+    <td><b>More actions for Removed duplicate photos</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">29</td><td><img class="thumb" src="shots/history-026.png" alt="" loading="lazy"></td>
+    <td><b>More actions for Organized Downloads by type</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">30</td><td><img class="thumb" src="shots/history-027.png" alt="" loading="lazy"></td>
+    <td><b>More actions for Batch rename “IMG_” → “Trip_”</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">31</td><td><img class="thumb" src="shots/history-028.png" alt="" loading="lazy"></td>
+    <td><b>More actions for Copy Projects to external drive</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">32</td><td><img class="thumb" src="shots/history-029.png" alt="" loading="lazy"></td>
+    <td><b>Previous</b><br><code>button</code></td>
+    <td><span class="b mute">Disabled</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">33</td><td><img class="thumb" src="shots/history-030.png" alt="" loading="lazy"></td>
+    <td><b>Next</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

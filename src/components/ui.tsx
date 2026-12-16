@@ -56,7 +56,7 @@ export function NeedScan() {
   return (
     <EmptyBox icon="🔍" title="Scan a folder first" text="This screen uses results from the last scan.">
       <button className="btn pri" onClick={() => go("scan")}>
-        Go to Scan & Organize
+        Go to Clean up
       </button>
     </EmptyBox>
   );

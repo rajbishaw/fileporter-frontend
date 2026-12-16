@@ -1,0 +1,552 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · Clean up — Duplicates view</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>Clean up — Duplicates view</h1>
+  <p class="sub">URL <code>/?page=scan&amp;show=duplicates</code> · 131 interactions · 198 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>56</b><span><span class="b ok">Changed UI</span></span></div><div class="kpi"><b>19</b><span><span class="b ok">Navigated</span></span></div><div class="kpi"><b>3</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>51</b><span><span class="b warn">Not clickable</span></span></div><div class="kpi"><b>1</b><span><span class="b mute">Disabled</span></span></div><div class="kpi"><b>1</b><span><span class="b ok">Opened UI</span></span></div></div>
+  <h2>Findings on this screen (2)</h2><div class="bug ok" id="BUG-11"><h4><span class="b info">low</span> <span class="b ok">Fixed</span> BUG-11 · Selection bar covered the last rows</h4>
+  <div class="meta">Page: Clean up → Duplicates</div>
+  <p></p><p><b>Fix:</b> Lists reserve space under the floating bar.</p><p><b>Verified by:</b> <code>BUG-11</code></p></div><div class="bug err" id="B-18"><h4><span class="b err">high</span> <span class="b info">Needs backend</span> B-18 · overview_summary.duplicates disagrees with duplicates_list</h4>
+  <div class="meta">Page: Backend</div>
+  <p>98,622 vs 34 files / 17 groups on a real home scan.</p><p><b>Suggested fix:</b> One definition everywhere, or rename the field.</p></div>
+  <h2>Screen on load</h2><img class="shot" src="shots/cleanup-duplicates-page.png" alt="">
+  
+  <details><summary>Backend calls on load (46)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, folders_list, app_ping, platform_capabilities, settings_get, devices_list, folders_list, devices_list, scans_latest, app_update_check, duplicates_list, suggestions_list, categorize_preview, categories_summary, duplicates_list, settings_get, folders_list, categories_summary, suggestions_list, categorize_preview, categories_summary, duplicates_list, settings_get, folders_list, categories_summary, suggestions_list, categorize_preview, files_thumbnail, files_thumbnail, files_thumbnail, files_thumbnail, files_thumbnail</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/cleanup-duplicates-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/cleanup-duplicates-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/cleanup-duplicates-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/cleanup-duplicates-014.png" alt="" loading="lazy"></td>
+    <td><b>Clean up</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [What do you want to clean up?]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → What do you want to clean up?</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/cleanup-duplicates-015.png" alt="" loading="lazy"></td>
+    <td><b>Change what you work with</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-duplicates-015-after.png">after screenshot</a></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/cleanup-duplicates-016-o0.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Downloads · 1,284 files<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/cleanup-duplicates-016-o1.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Pictures · not indexed<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 loc=Pictures · 1,284 files</span></td>
+    <td class="mono">files_scan<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>duplicates_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>duplicates_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/cleanup-duplicates-016-o2.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Backup (external drive) (unavailable)<br><code>select</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.selectOption: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/cleanup-duplicates-017.png" alt="" loading="lazy"></td>
+    <td><b>Search files</b><br><code>input[search]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o0.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Name<br><code>select</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-duplicates-018-o0-after.png">after screenshot</a></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o1.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Type<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o2.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Size<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o3.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Date modified<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">14</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o4.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Location<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/cleanup-duplicates-018-o5.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Most space to free<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/cleanup-duplicates-019.png" alt="" loading="lazy"></td>
+    <td><b>Sorted ascending; switch to descending</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/cleanup-duplicates-020.png" alt="" loading="lazy"></td>
+    <td><b>More filters</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/cleanup-duplicates-021.png" alt="" loading="lazy"></td>
+    <td><b>Small</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">19</td><td><img class="thumb" src="shots/cleanup-duplicates-022.png" alt="" loading="lazy"></td>
+    <td><b>Medium</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-duplicates-022-after.png">after screenshot</a></td></tr><tr><td class="muted">20</td><td><img class="thumb" src="shots/cleanup-duplicates-023.png" alt="" loading="lazy"></td>
+    <td><b>Large</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">21</td><td><img class="thumb" src="shots/cleanup-duplicates-024.png" alt="" loading="lazy"></td>
+    <td><b>Rescan</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_scan<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>duplicates_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">22</td><td><img class="thumb" src="shots/cleanup-duplicates-025.png" alt="" loading="lazy"></td>
+    <td><b>Minimum size in MB</b><br><code>input[number]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">23</td><td><img class="thumb" src="shots/cleanup-duplicates-026.png" alt="" loading="lazy"></td>
+    <td><b>Maximum size in MB</b><br><code>input[number]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">24</td><td><img class="thumb" src="shots/cleanup-duplicates-027.png" alt="" loading="lazy"></td>
+    <td><b>Modified after</b><br><code>input[date]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">25</td><td><img class="thumb" src="shots/cleanup-duplicates-028.png" alt="" loading="lazy"></td>
+    <td><b>Modified before</b><br><code>input[date]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">26</td><td><img class="thumb" src="shots/cleanup-duplicates-029.png" alt="" loading="lazy"></td>
+    <td><b>on</b><br><code>input[checkbox]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">27</td><td><img class="thumb" src="shots/cleanup-duplicates-030.png" alt="" loading="lazy"></td>
+    <td><b>Reset</b><br><code>button</code></td>
+    <td><span class="b mute">Disabled</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">28</td><td><img class="thumb" src="shots/cleanup-duplicates-031.png" alt="" loading="lazy"></td>
+    <td><b>Done</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">29</td><td><img class="thumb" src="shots/cleanup-duplicates-032.png" alt="" loading="lazy"></td>
+    <td><b>All files 1,284</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → All files1,284 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">30</td><td><img class="thumb" src="shots/cleanup-duplicates-033.png" alt="" loading="lazy"></td>
+    <td><b>To organise 3</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [To organise3 loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → To organise3 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">31</td><td><img class="thumb" src="shots/cleanup-duplicates-034.png" alt="" loading="lazy"></td>
+    <td><b>Duplicates 22</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → All files1,284 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">32</td><td><img class="thumb" src="shots/cleanup-duplicates-035.png" alt="" loading="lazy"></td>
+    <td><b>Large 1</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Large1 loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Large1 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">33</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o0.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> All types<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">34</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o1.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Documents<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=document loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=document loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">35</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o2.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Images<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=image loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=image loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">36</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o3.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Videos<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=video loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=video loc=Downloads · 1,284 files</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">37</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o4.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Audio<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=audio loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=audio loc=Downloads · 1,284 files</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">38</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o5.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Archives<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=archive loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=archive loc=Downloads · 1,284 files</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">39</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o6.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Code<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=code loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=code loc=Downloads · 1,284 files</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">40</td><td><img class="thumb" src="shots/cleanup-duplicates-036-o7.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents Images Videos Audio Archives Code Other</b><br><span class="muted">option:</span> Other<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 type=other loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → Duplicates22 type=other loc=Downloads · 1,284 files</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">41</td><td><img class="thumb" src="shots/cleanup-duplicates-037.png" alt="" loading="lazy"></td>
+    <td><b>Clear filter</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span><br><span class="muted">view: Duplicates22 loc=Downloads · 1,284 files → All files1,284 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">42</td><td><img class="thumb" src="shots/cleanup-duplicates-038.png" alt="" loading="lazy"></td>
+    <td><b>Select every file shown</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">43</td><td><img class="thumb" src="shots/cleanup-duplicates-039.png" alt="" loading="lazy"></td>
+    <td><b>Select backup.zip</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">44</td><td><img class="thumb" src="shots/cleanup-duplicates-040.png" alt="" loading="lazy"></td>
+    <td><b>Details for backup.zip</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">45</td><td><img class="thumb" src="shots/cleanup-duplicates-041.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">46</td><td><img class="thumb" src="shots/cleanup-duplicates-042.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">47</td><td><img class="thumb" src="shots/cleanup-duplicates-043.png" alt="" loading="lazy"></td>
+    <td><b>Select backup (1).zip</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">48</td><td><img class="thumb" src="shots/cleanup-duplicates-044.png" alt="" loading="lazy"></td>
+    <td><b>Details for backup (1).zip</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">49</td><td><img class="thumb" src="shots/cleanup-duplicates-045.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">50</td><td><img class="thumb" src="shots/cleanup-duplicates-046.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">51</td><td><img class="thumb" src="shots/cleanup-duplicates-047.png" alt="" loading="lazy"></td>
+    <td><b>Select Educational Testimonials.pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">52</td><td><img class="thumb" src="shots/cleanup-duplicates-048.png" alt="" loading="lazy"></td>
+    <td><b>Details for Educational Testimonials.pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">53</td><td><img class="thumb" src="shots/cleanup-duplicates-049.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">54</td><td><img class="thumb" src="shots/cleanup-duplicates-050.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">55</td><td><img class="thumb" src="shots/cleanup-duplicates-051.png" alt="" loading="lazy"></td>
+    <td><b>Select Educational Testimonials (1).pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">56</td><td><img class="thumb" src="shots/cleanup-duplicates-052.png" alt="" loading="lazy"></td>
+    <td><b>Details for Educational Testimonials (1).pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">57</td><td><img class="thumb" src="shots/cleanup-duplicates-053.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">58</td><td><img class="thumb" src="shots/cleanup-duplicates-054.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">59</td><td><img class="thumb" src="shots/cleanup-duplicates-055.png" alt="" loading="lazy"></td>
+    <td><b>Select Educational Testimonials (2).pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">60</td><td><img class="thumb" src="shots/cleanup-duplicates-056.png" alt="" loading="lazy"></td>
+    <td><b>Details for Educational Testimonials (2).pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">61</td><td><img class="thumb" src="shots/cleanup-duplicates-057.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">62</td><td><img class="thumb" src="shots/cleanup-duplicates-058.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">63</td><td><img class="thumb" src="shots/cleanup-duplicates-059.png" alt="" loading="lazy"></td>
+    <td><b>Select Holiday Video.mov</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">64</td><td><img class="thumb" src="shots/cleanup-duplicates-060.png" alt="" loading="lazy"></td>
+    <td><b>Details for Holiday Video.mov</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">65</td><td><img class="thumb" src="shots/cleanup-duplicates-061.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">66</td><td><img class="thumb" src="shots/cleanup-duplicates-062.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">67</td><td><img class="thumb" src="shots/cleanup-duplicates-063.png" alt="" loading="lazy"></td>
+    <td><b>Select Holiday Video (1).mov</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">68</td><td><img class="thumb" src="shots/cleanup-duplicates-064.png" alt="" loading="lazy"></td>
+    <td><b>Details for Holiday Video (1).mov</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">69</td><td><img class="thumb" src="shots/cleanup-duplicates-065.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">70</td><td><img class="thumb" src="shots/cleanup-duplicates-066.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">71</td><td><img class="thumb" src="shots/cleanup-duplicates-067.png" alt="" loading="lazy"></td>
+    <td><b>Select IMG_4021.HEIC</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">72</td><td><img class="thumb" src="shots/cleanup-duplicates-068.png" alt="" loading="lazy"></td>
+    <td><b>Details for IMG_4021.HEIC</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">73</td><td><img class="thumb" src="shots/cleanup-duplicates-069.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">74</td><td><img class="thumb" src="shots/cleanup-duplicates-070.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">75</td><td><img class="thumb" src="shots/cleanup-duplicates-071.png" alt="" loading="lazy"></td>
+    <td><b>Select IMG_4021 (1).HEIC</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">76</td><td><img class="thumb" src="shots/cleanup-duplicates-072.png" alt="" loading="lazy"></td>
+    <td><b>Details for IMG_4021 (1).HEIC</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">77</td><td><img class="thumb" src="shots/cleanup-duplicates-073.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">78</td><td><img class="thumb" src="shots/cleanup-duplicates-074.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">79</td><td><img class="thumb" src="shots/cleanup-duplicates-075.png" alt="" loading="lazy"></td>
+    <td><b>Select Invoice 2026-11.pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">80</td><td><img class="thumb" src="shots/cleanup-duplicates-076.png" alt="" loading="lazy"></td>
+    <td><b>Details for Invoice 2026-11.pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">81</td><td><img class="thumb" src="shots/cleanup-duplicates-077.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">82</td><td><img class="thumb" src="shots/cleanup-duplicates-078.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">83</td><td><img class="thumb" src="shots/cleanup-duplicates-079.png" alt="" loading="lazy"></td>
+    <td><b>Select Invoice 2026-11 (1).pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">84</td><td><img class="thumb" src="shots/cleanup-duplicates-080.png" alt="" loading="lazy"></td>
+    <td><b>Details for Invoice 2026-11 (1).pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">85</td><td><img class="thumb" src="shots/cleanup-duplicates-081.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">86</td><td><img class="thumb" src="shots/cleanup-duplicates-082.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">87</td><td><img class="thumb" src="shots/cleanup-duplicates-083.png" alt="" loading="lazy"></td>
+    <td><b>Select logo-final-v2-really-final-export-for-website-and-print.svg</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">88</td><td><img class="thumb" src="shots/cleanup-duplicates-084.png" alt="" loading="lazy"></td>
+    <td><b>Details for logo-final-v2-really-final-export-for-website-and-print.svg</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">89</td><td><img class="thumb" src="shots/cleanup-duplicates-085.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">90</td><td><img class="thumb" src="shots/cleanup-duplicates-086.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">91</td><td><img class="thumb" src="shots/cleanup-duplicates-087.png" alt="" loading="lazy"></td>
+    <td><b>Select logo-final-v2-really-final-export-for-website-and-print (1).svg</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">92</td><td><img class="thumb" src="shots/cleanup-duplicates-088.png" alt="" loading="lazy"></td>
+    <td><b>Details for logo-final-v2-really-final-export-for-website-and-print (1).svg</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">93</td><td><img class="thumb" src="shots/cleanup-duplicates-089.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">94</td><td><img class="thumb" src="shots/cleanup-duplicates-090.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">95</td><td><img class="thumb" src="shots/cleanup-duplicates-091.png" alt="" loading="lazy"></td>
+    <td><b>Select Quarterly Report Final.docx</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">96</td><td><img class="thumb" src="shots/cleanup-duplicates-092.png" alt="" loading="lazy"></td>
+    <td><b>Details for Quarterly Report Final.docx</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">97</td><td><img class="thumb" src="shots/cleanup-duplicates-093.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">98</td><td><img class="thumb" src="shots/cleanup-duplicates-094.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">99</td><td><img class="thumb" src="shots/cleanup-duplicates-095.png" alt="" loading="lazy"></td>
+    <td><b>Select Quarterly Report Final (1).docx</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">100</td><td><img class="thumb" src="shots/cleanup-duplicates-096.png" alt="" loading="lazy"></td>
+    <td><b>Details for Quarterly Report Final (1).docx</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">101</td><td><img class="thumb" src="shots/cleanup-duplicates-097.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">102</td><td><img class="thumb" src="shots/cleanup-duplicates-098.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">103</td><td><img class="thumb" src="shots/cleanup-duplicates-099.png" alt="" loading="lazy"></td>
+    <td><b>Select Quarterly Report Final (2).docx</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">104</td><td><img class="thumb" src="shots/cleanup-duplicates-100.png" alt="" loading="lazy"></td>
+    <td><b>Details for Quarterly Report Final (2).docx</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">105</td><td><img class="thumb" src="shots/cleanup-duplicates-101.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">106</td><td><img class="thumb" src="shots/cleanup-duplicates-102.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">107</td><td><img class="thumb" src="shots/cleanup-duplicates-103.png" alt="" loading="lazy"></td>
+    <td><b>Select Screenshot 2026-12-03 at 1.33.02 PM.png</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">108</td><td><img class="thumb" src="shots/cleanup-duplicates-104.png" alt="" loading="lazy"></td>
+    <td><b>Details for Screenshot 2026-12-03 at 1.33.02 PM.png</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">109</td><td><img class="thumb" src="shots/cleanup-duplicates-105.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">110</td><td><img class="thumb" src="shots/cleanup-duplicates-106.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">111</td><td><img class="thumb" src="shots/cleanup-duplicates-107.png" alt="" loading="lazy"></td>
+    <td><b>Select Screenshot 2026-12-03 at 1.33.02 PM (1).png</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">112</td><td><img class="thumb" src="shots/cleanup-duplicates-108.png" alt="" loading="lazy"></td>
+    <td><b>Details for Screenshot 2026-12-03 at 1.33.02 PM (1).png</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">113</td><td><img class="thumb" src="shots/cleanup-duplicates-109.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">114</td><td><img class="thumb" src="shots/cleanup-duplicates-110.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">115</td><td><img class="thumb" src="shots/cleanup-duplicates-111.png" alt="" loading="lazy"></td>
+    <td><b>Select Screenshot 2026-12-03 at 1.33.02 PM (2).png</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">116</td><td><img class="thumb" src="shots/cleanup-duplicates-112.png" alt="" loading="lazy"></td>
+    <td><b>Details for Screenshot 2026-12-03 at 1.33.02 PM (2).png</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">117</td><td><img class="thumb" src="shots/cleanup-duplicates-113.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">118</td><td><img class="thumb" src="shots/cleanup-duplicates-114.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">119</td><td><img class="thumb" src="shots/cleanup-duplicates-115.png" alt="" loading="lazy"></td>
+    <td><b>Select Screenshot 2026-12-03 at 1.33.02 PM (3).png</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">120</td><td><img class="thumb" src="shots/cleanup-duplicates-116.png" alt="" loading="lazy"></td>
+    <td><b>Details for Screenshot 2026-12-03 at 1.33.02 PM (3).png</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">121</td><td><img class="thumb" src="shots/cleanup-duplicates-117.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">122</td><td><img class="thumb" src="shots/cleanup-duplicates-118.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">123</td><td><img class="thumb" src="shots/cleanup-duplicates-119.png" alt="" loading="lazy"></td>
+    <td><b>Select Song Draft.m4a</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">124</td><td><img class="thumb" src="shots/cleanup-duplicates-120.png" alt="" loading="lazy"></td>
+    <td><b>Details for Song Draft.m4a</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">125</td><td><img class="thumb" src="shots/cleanup-duplicates-121.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">126</td><td><img class="thumb" src="shots/cleanup-duplicates-122.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">127</td><td><img class="thumb" src="shots/cleanup-duplicates-123.png" alt="" loading="lazy"></td>
+    <td><b>Select Song Draft (1).m4a</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">128</td><td><img class="thumb" src="shots/cleanup-duplicates-124.png" alt="" loading="lazy"></td>
+    <td><b>Details for Song Draft (1).m4a</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">129</td><td><img class="thumb" src="shots/cleanup-duplicates-125.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">130</td><td><img class="thumb" src="shots/cleanup-duplicates-126.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">131</td><td><img class="thumb" src="shots/cleanup-duplicates-127.png" alt="" loading="lazy"></td>
+    <td><b>Open FilePorter Suggestions, 48 pending</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

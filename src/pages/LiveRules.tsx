@@ -159,7 +159,7 @@ interface RuleRun {
 }
 
 export function LiveRules() {
-  const { state, toast } = useApp();
+  const { state, toast, go } = useApp();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [folders, setFolders] = useState<GrantedFolder[]>([]);
   const [scan, setScan] = useState<ScanSummary | null>(null);
@@ -397,8 +397,9 @@ export function LiveRules() {
             <button className="btn pri" disabled={!!editing} onClick={() => setEditing("new")}>＋ New rule</button>
             <span className="small muted">{rules.filter((r) => r.enabled).length} of {rules.length} enabled · earlier rules win when they match the same file</span>
             <span className="flex-1"></span>
-            <label className="small muted" htmlFor="rules-conflict">If a name exists</label>
-            <select id="rules-conflict" value={policy} disabled={busy} onChange={(e) => { setPolicy(e.target.value as ConflictPolicy); flow.setPlan(null); }}><option value="keepBoth">Keep both</option><option value="skip">Skip</option><option value="replace">Replace</option></select>
+            {/* One saved setting for name clashes: Settings → General (this used to be a separate, unsaved dropdown). */}
+            <span className="small muted">If a name exists: <b>{policy === "keepBoth" ? "Keep both" : policy === "skip" ? "Skip" : "Replace"}</b></span>
+            <button type="button" className="dup-act" onClick={() => go("settings")}>Change in Settings</button>
           </div>
           <div className="data-table-wrap"><table className="data-table rules-table">
             <thead><tr><th className="col-toggle"><span className="sr">Enabled</span></th><th>Rule</th><th>Action</th><th>Runs</th><th>Last run</th><th>Status</th><th className="col-actions"><span className="sr">Actions</span></th></tr></thead>

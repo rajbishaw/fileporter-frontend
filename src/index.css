@@ -2199,3 +2199,14 @@ button.xfer-name:hover{text-decoration:underline;text-underline-offset:3px}
 .org-newfolder input{height:30px;width:170px;padding:0 10px;border-radius:8px;font-size:13px}
 .org-sentence .flex-1{min-width:8px}
 .org-newfolder-input{height:30px;width:170px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--acc) 10%,transparent);border:1px dashed color-mix(in srgb,var(--acc) 45%,transparent)}.org-newfolder-input:focus{outline:none;border-style:solid}
+/* E2E fixes (16 Dec) */
+.spin-icon{animation:ov-spin 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.spin-icon{animation:none}}
+.future-empty b{display:block;font-size:15px;color:var(--ink);margin-bottom:4px}
+.future-empty p{margin:0;color:var(--ink2)}
+.scn-elsewhere{justify-content:center;gap:6px;flex-wrap:wrap;margin:4px 0}
+.nd-card-foot{flex-wrap:wrap}
+.nd-card-foot>.nd-details[open]{flex-basis:100%;order:3}
+.nd-details dd{white-space:normal;overflow-wrap:anywhere}
+/* Keep the last rows reachable above the floating selection bar. */
+.org-pane:has(.scn-selbar) .org-groups,.org-pane:has(.scn-selbar) .scn-list{padding-bottom:64px}

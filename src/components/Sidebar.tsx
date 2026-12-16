@@ -49,7 +49,6 @@ export function Sidebar() {
 
   const count = (k: PageKey): ReactNode => {
     if (isDesktop()) {
-      if (k === "scan") return state.liveScan.summary?.filesScanned || "";
       if (k === "transfers") return incoming.length || "";
       if (k === "devices") return devices.filter((device) => device.state === "new").length || "";
       return "";

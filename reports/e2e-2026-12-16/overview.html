@@ -1,0 +1,194 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · Overview</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>Overview</h1>
+  <p class="sub">URL <code>/?page=overview</code> · 40 interactions · 50 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>3</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>33</b><span><span class="b ok">Navigated</span></span></div><div class="kpi"><b>4</b><span><span class="b ok">Changed UI</span></span></div></div>
+  <h2>Findings on this screen (5)</h2><div class="bug ok" id="BUG-02"><h4><span class="b err">high</span> <span class="b ok">Fixed</span> BUG-02 · Suggestions popup Apply was blocked by a ‘missing files’ check</h4>
+  <div class="meta">Page: Overview → See suggestions</div>
+  <p>The check compared the plan with the bulk file list from BUG-01.</p><p><b>Fix:</b> Plan actions are the source of truth; the banner no longer appears.</p><p><b>Verified by:</b> <code>BUG-02</code></p></div><div class="bug ok" id="BUG-06"><h4><span class="b warn">medium</span> <span class="b ok">Fixed</span> BUG-06 · “Files changed · Rescan” only navigated</h4>
+  <div class="meta">Page: Overview</div>
+  <p></p><p><b>Fix:</b> Runs files_scan for the stale folder and shows progress on the link.</p><p><b>Verified by:</b> <code>BUG-06</code></p></div><div class="bug ok" id="BUG-09"><h4><span class="b info">low</span> <span class="b ok">Fixed</span> BUG-09 · Raw file-count badge on Clean up</h4>
+  <div class="meta">Page: Sidebar</div>
+  <p></p><p><b>Fix:</b> Badge removed.</p><p><b>Verified by:</b> <code>BUG-09</code></p></div><div class="bug ok" id="BUG-12"><h4><span class="b info">ux</span> <span class="b ok">Fixed</span> BUG-12 · Prototype Mode/Platform switches in the desktop app</h4>
+  <div class="meta">Page: App shell</div>
+  <p></p><p><b>Fix:</b> Hidden in the desktop app, which always runs in normal mode.</p><p><b>Verified by:</b> <code>BUG-12</code></p></div><div class="bug ok" id="BUG-13"><h4><span class="b info">ux</span> <span class="b ok">Fixed</span> BUG-13 · Storage bar segments did nothing</h4>
+  <div class="meta">Page: Overview</div>
+  <p></p><p><b>Fix:</b> Segments open Clean up on that type, like the legend.</p><p><b>Verified by:</b> <code>BUG-13</code></p></div>
+  <h2>Screen on load</h2><img class="shot" src="shots/overview-page.png" alt="">
+  
+  <details><summary>Backend calls on load (59)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, folders_list, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, history_list, overview_summary, app_ping, platform_capabilities, settings_get, devices_list, folders_list, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, plugin:path|resolve_directory, history_list, overview_summary, devices_list, history_list, history_list, scans_latest, app_update_check, device_self, categories_summary, history_list, overview_summary, suggestions_list, categorize_preview, duplicates_list, device_self, history_list, categories_summary, history_list, suggestions_list, categorize_preview, duplicates_list, history_list</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/overview-000.png" alt="" loading="lazy"></td>
+    <td><b>Overview</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/overview-000-after.png">after screenshot</a></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/overview-001.png" alt="" loading="lazy"></td>
+    <td><b>Clean up</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [What do you want to clean up?]</span><br><span class="muted">view: — → What do you want to clean up?</span></td>
+    <td class="mono">folders_list<br>folders_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/overview-002.png" alt="" loading="lazy"></td>
+    <td><b>Folder Rules</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Folder Rules</span></td>
+    <td class="mono">rules_suggestions<br>rules_list<br>folders_list<br>scans_latest<br>settings_get<br>rules_suggestions<br>rules_list<br>folders_list<br>scans_latest<br>settings_get<br>history_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/overview-003.png" alt="" loading="lazy"></td>
+    <td><b>History &amp; Undo</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → History &amp; Undo</span></td>
+    <td class="mono">history_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/overview-004.png" alt="" loading="lazy"></td>
+    <td><b>Nearby Devices 2</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Nearby Devices</span></td>
+    <td class="mono">devices_discover_start<br>device_self<br>devices_discover_stop<br>device_self<br>devices_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/overview-005.png" alt="" loading="lazy"></td>
+    <td><b>Transfers</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Transfers (tab: Send)</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/overview-006.png" alt="" loading="lazy"></td>
+    <td><b>Storage Analytics</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Storage Analytics Future</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/overview-007.png" alt="" loading="lazy"></td>
+    <td><b>AI Suggestions</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → AI Suggestions Future</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/overview-008.png" alt="" loading="lazy"></td>
+    <td><b>Document Search</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Document Search Future</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/overview-009.png" alt="" loading="lazy"></td>
+    <td><b>QR Pairing</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → QR Pairing Future</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/overview-010.png" alt="" loading="lazy"></td>
+    <td><b>Settings</b><br><code>button</code> <span class="b mute">sidebar</span></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Settings</span></td>
+    <td class="mono">app_update_check<br>overview_summary<br>settings_get<br>folders_list<br>app_update_check<br>overview_summary<br>settings_get<br>folders_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/overview-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/overview-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">14</td><td><img class="thumb" src="shots/overview-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/overview-013-after.png">after screenshot</a></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/overview-014.png" alt="" loading="lazy"></td>
+    <td><b>About computer access</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/overview-014-after.png">after screenshot</a></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/overview-015.png" alt="" loading="lazy"></td>
+    <td><b>Grant computer access</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">folders_grant<br>folders_list<br>folders_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/overview-016.png" alt="" loading="lazy"></td>
+    <td><b>Refresh disk space and indexed files</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">overview_summary<br>categories_summary<br>history_list<br>suggestions_list<br>categorize_preview<br>duplicates_list<br>files_scan<br>history_list<br>folders_list<br>overview_summary<br>categories_summary<br>suggestions_list<br>categorize_preview<br>duplicates_list<br>folders_list<br>categories_summary<br>history_list<br>suggestions_list<br>categorize_preview<br>duplicates_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/overview-017.png" alt="" loading="lazy"></td>
+    <td><b>Videos: 9.80 GB, 41 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=video loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=video loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">19</td><td><img class="thumb" src="shots/overview-018.png" alt="" loading="lazy"></td>
+    <td><b>Images: 4.30 GB, 538 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=image loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=image loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">20</td><td><img class="thumb" src="shots/overview-019.png" alt="" loading="lazy"></td>
+    <td><b>Documents: 2.10 GB, 412 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=document loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=document loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">21</td><td><img class="thumb" src="shots/overview-020.png" alt="" loading="lazy"></td>
+    <td><b>Archives: 1.50 GB, 63 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=archive loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=archive loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">22</td><td><img class="thumb" src="shots/overview-021.png" alt="" loading="lazy"></td>
+    <td><b>Other: 378.0 MB, 88 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=other loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=other loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">23</td><td><img class="thumb" src="shots/overview-022.png" alt="" loading="lazy"></td>
+    <td><b>Audio: 310.0 MB, 22 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=audio loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=audio loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">24</td><td><img class="thumb" src="shots/overview-023.png" alt="" loading="lazy"></td>
+    <td><b>Code: 12.0 MB, 120 files in Downloads</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=code loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=code loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">25</td><td><img class="thumb" src="shots/overview-024.png" alt="" loading="lazy"></td>
+    <td><b>Videos 9.80 GB 41</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=video loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=video loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">26</td><td><img class="thumb" src="shots/overview-025.png" alt="" loading="lazy"></td>
+    <td><b>Images 4.30 GB 538</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=image loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=image loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">27</td><td><img class="thumb" src="shots/overview-026.png" alt="" loading="lazy"></td>
+    <td><b>Documents 2.10 GB 412</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=document loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=document loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">28</td><td><img class="thumb" src="shots/overview-027.png" alt="" loading="lazy"></td>
+    <td><b>Archives 1.50 GB 63</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=archive loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=archive loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">29</td><td><img class="thumb" src="shots/overview-028.png" alt="" loading="lazy"></td>
+    <td><b>Other 378.0 MB 88</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=other loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=other loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">30</td><td><img class="thumb" src="shots/overview-029.png" alt="" loading="lazy"></td>
+    <td><b>Audio 310.0 MB 22</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=audio loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=audio loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">31</td><td><img class="thumb" src="shots/overview-030.png" alt="" loading="lazy"></td>
+    <td><b>Code 12.0 MB 120</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [type=code loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → type=code loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">32</td><td><img class="thumb" src="shots/overview-031.png" alt="" loading="lazy"></td>
+    <td><b>Index remaining location</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Good morning (tab: All locations)</span></td>
+    <td class="mono">files_scan<br>folders_list<br>overview_summary<br>categories_summary<br>categories_summary<br>suggestions_list<br>suggestions_list<br>categorize_preview<br>categorize_preview<br>duplicates_list<br>duplicates_list<br>folders_list<br>categories_summary<br>categories_summary<br>history_list<br>suggestions_list<br>suggestions_list<br>categorize_preview<br>categorize_preview<br>duplicates_list<br>duplicates_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">33</td><td><img class="thumb" src="shots/overview-032.png" alt="" loading="lazy"></td>
+    <td><b>Index to include</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Good morning (tab: All locations)</span></td>
+    <td class="mono">files_scan<br>folders_list<br>overview_summary<br>categories_summary<br>categories_summary<br>suggestions_list<br>suggestions_list<br>categorize_preview<br>categorize_preview<br>duplicates_list<br>duplicates_list<br>folders_list<br>categories_summary<br>categories_summary<br>history_list<br>suggestions_list<br>suggestions_list<br>categorize_preview<br>categorize_preview<br>duplicates_list<br>duplicates_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">34</td><td><img class="thumb" src="shots/overview-033.png" alt="" loading="lazy"></td>
+    <td><b>Duplicate files: Review</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → Duplicates22 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>duplicates_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>duplicates_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">35</td><td><img class="thumb" src="shots/overview-034.png" alt="" loading="lazy"></td>
+    <td><b>Large files: Review</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [Large1 loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → Large1 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">36</td><td><img class="thumb" src="shots/overview-035.png" alt="" loading="lazy"></td>
+    <td><b>Potential savings: See suggestions</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [All files1,284 loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → All files1,284 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">37</td><td><img class="thumb" src="shots/overview-036.png" alt="" loading="lazy"></td>
+    <td><b>Files to organise: Review</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Clean up [To organise3 loc=Downloads · 1,284 files]</span><br><span class="muted">view: — → To organise3 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">folders_list<br>folders_list<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">38</td><td><img class="thumb" src="shots/overview-037.png" alt="" loading="lazy"></td>
+    <td><b>History &amp; Undo</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → History &amp; Undo</span></td>
+    <td class="mono">history_list<br>history_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">39</td><td><img class="thumb" src="shots/overview-038.png" alt="" loading="lazy"></td>
+    <td><b>Nearby devices</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Nearby Devices</span></td>
+    <td class="mono">devices_discover_start<br>device_self<br>devices_discover_stop<br>device_self<br>devices_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">40</td><td><img class="thumb" src="shots/overview-039.png" alt="" loading="lazy"></td>
+    <td><b>Send files</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Good morning → Transfers (tab: Send)</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

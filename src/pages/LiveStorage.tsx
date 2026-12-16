@@ -9,11 +9,13 @@ import { SavingsWidget } from "../components/SavingsWidget";
 import { DiskStorage, useIndexedBreakdown } from "../components/StorageBreakdown";
 import { withContextSort } from "../lib/navigation";
 import { useApp } from "../state/AppContext";
+import { useScope } from "../state/scope";
 
 /** Insights → Storage Analytics: disk space, file types per authorised location, and what FilePorter has saved. */
 export function LiveStorage() {
   const { go } = useApp();
   const access = useComputerAccess();
+  const scope = useScope("cleanup");
   const [summary, setSummary] = useState<OverviewSummary | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const reload = useCallback(async () => {
@@ -38,7 +40,7 @@ export function LiveStorage() {
     <div className="ovx-primary">
       <DiskStorage disk={main} others={disks.filter((disk) => disk !== main)} breakdown={breakdown} onRefresh={async () => { await reload(); if (breakdown.locations.length) await access.index(breakdown.locations); }}
         onIndex={(folders) => { void access.index(folders); }} indexing={!!access.run}
-        onCategories={(kind) => go("scan", withContextSort({ kind }))}
+        onCategories={(kind) => { if (access.folders) scope.chooseAll(access.folders); go("scan", withContextSort({ kind })); }}
         emptyText={access.folders?.length ? "Disk space for your startup disk appears once a location on it is authorised." : "Disk space appears once you authorise a location on this computer. Use Grant computer access on Overview."} />
       <SavingsWidget lifetime={summary?.lifetime} revision={summary} />
     </div>

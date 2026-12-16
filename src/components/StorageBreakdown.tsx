@@ -233,7 +233,7 @@ export function DiskStorage({ disk, others, breakdown, onCategories, onRefresh, 
             <div className={`ov-bar${hover ? " has-hover" : ""}`} role="group" aria-label="Indexed files by type" style={{ animationDuration: `${REVEAL_DURATION}ms`, animationDelay: `${REVEAL_DELAY}ms` }}>
               {segments.map((c) => <button key={c.key} type="button" className={`ov-seg${hover === c.key ? " on" : ""}`} style={{ width: `${c.width}%`, background: c.color }}
                 aria-label={`${c.label}: ${fmt(c.bytes)}, ${c.files.toLocaleString()} files in ${where}`}
-                onMouseEnter={() => setHover(c.key)} onFocus={() => setHover(c.key)} onBlur={() => setHover(null)} onClick={() => setHover(hover === c.key ? null : c.key)} />)}
+                onMouseEnter={() => setHover(c.key)} onFocus={() => setHover(c.key)} onBlur={() => setHover(null)} onClick={() => onCategories(c.kind)} title={`Show ${c.label.toLowerCase()} in Clean up`} />)}
             </div>
             {hovered && phase !== "idle" && <div key={hovered.key} className={`ov-seg-tip${hovered.center < 30 ? " start" : hovered.center > 70 ? " end" : ""}`} role="tooltip" style={hovered.center < 30 ? { left: 0 } : hovered.center > 70 ? { right: 0 } : { left: `${hovered.center}%` }}>
               <span className="ov-swatch" style={{ background: hovered.color }} /><b>{hovered.label}</b>

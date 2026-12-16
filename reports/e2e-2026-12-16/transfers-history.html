@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · Transfers — History</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>Transfers — History</h1>
+  <p class="sub">URL <code>/?page=transfers</code> · 18 interactions · 29 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>11</b><span><span class="b ok">Changed UI</span></span></div><div class="kpi"><b>3</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>4</b><span><span class="b ok">Navigated</span></span></div></div>
+  
+  <h2>Screen on load</h2><img class="shot" src="shots/transfers-history-page.png" alt="">
+  
+  <details><summary>Backend calls on load (24)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, app_ping, platform_capabilities, settings_get, devices_list, devices_list, scans_latest, app_update_check, transfers_list, transfers_list</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/transfers-history-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/transfers-history-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/transfers-history-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/transfers-history-013-after.png">after screenshot</a></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/transfers-history-014.png" alt="" loading="lazy"></td>
+    <td><b>Send</b><br><code>button[role=tab]</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Transfers → Transfers (tab: Send)</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/transfers-history-015.png" alt="" loading="lazy"></td>
+    <td><b>Incoming</b><br><code>button[role=tab]</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Transfers → Transfers (tab: Incoming)</span></td>
+    <td class="mono">transfers_list<br>transfers_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/transfers-history-016.png" alt="" loading="lazy"></td>
+    <td><b>Outgoing</b><br><code>button[role=tab]</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Transfers → Transfers (tab: Outgoing)</span></td>
+    <td class="mono">transfers_list<br>transfers_list<br>settings_get<br>settings_get</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/transfers-history-017.png" alt="" loading="lazy"></td>
+    <td><b>History</b><br><code>button[role=tab]</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/transfers-history-017-after.png">after screenshot</a></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/transfers-history-018.png" alt="" loading="lazy"></td>
+    <td><b>Search transfers</b><br><code>input[search]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/transfers-history-019.png" alt="" loading="lazy"></td>
+    <td><b>All</b><br><code>button[role=radio]</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/transfers-history-019-after.png">after screenshot</a></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/transfers-history-020.png" alt="" loading="lazy"></td>
+    <td><b>Completed</b><br><code>button[role=radio]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/transfers-history-021.png" alt="" loading="lazy"></td>
+    <td><b>Failed</b><br><code>button[role=radio]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/transfers-history-022.png" alt="" loading="lazy"></td>
+    <td><b>Declined</b><br><code>button[role=radio]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/transfers-history-023.png" alt="" loading="lazy"></td>
+    <td><b>Cancelled</b><br><code>button[role=radio]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">14</td><td><img class="thumb" src="shots/transfers-history-024.png" alt="" loading="lazy"></td>
+    <td><b>Q3 Board Deck.pptx ▸</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">transfer_items<br>transfer_items<br>transfer_item_thumbnail<br>transfer_item_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/transfers-history-025.png" alt="" loading="lazy"></td>
+    <td><b>Design assets (folder, 48 files) ▸</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">transfer_items<br>transfer_items<br>transfer_item_thumbnail<br>transfer_item_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/transfers-history-026.png" alt="" loading="lazy"></td>
+    <td><b>team-offsite.mp4 ▸</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">transfer_items<br>transfer_items<br>transfer_item_thumbnail<br>transfer_item_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/transfers-history-027.png" alt="" loading="lazy"></td>
+    <td><b>Retry</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Transfers → Transfers (tab: Send)</span></td>
+    <td class="mono">transfer_retry<br>settings_get<br>settings_get</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/transfers-history-028.png" alt="" loading="lazy"></td>
+    <td><b>logs.zip ▸</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">transfer_items<br>transfer_items<br>transfer_item_thumbnail<br>transfer_item_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

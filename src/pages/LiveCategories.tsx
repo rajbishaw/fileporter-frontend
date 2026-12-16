@@ -21,7 +21,7 @@ import { AssistantSuggestions } from "../components/AssistantSuggestions";
 import { CategoryBrowser } from "../components/CategoryBrowser";
 import { FileListView } from "../components/FileListView";
 import { SuggestionsLauncher, SuggestionsPopup, SuggestionsSummary } from "../components/Suggestions";
-import { CATEGORY_LABELS } from "../lib/categoryFiles";
+import { CATEGORY_LABELS, inferFileKind } from "../lib/categoryFiles";
 import { fmt } from "../lib/format";
 import { errorDetail } from "../lib/duplicates";
 import { backendSuggestion, dismissalKey, plannedSuggestion, type AssistantSuggestion } from "../lib/suggestions";
@@ -69,8 +69,7 @@ export function LiveCategories() {
   const [cursor, setCursor] = useState<string>();
   const [nextCursor, setNextCursor] = useState<string>();
   const [filesRevision, setFilesRevision] = useState(0);
-  const [scannedFiles, setScannedFiles] = useState<FileItem[]>([]);
-  const [scannedFilesLoading, setScannedFilesLoading] = useState(false);
+  const scannedFilesLoading = false;
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [error, setError] = useState<AppError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -163,25 +162,6 @@ export function LiveCategories() {
     setFilesRevision((value) => value + 1);
   }), [loadCategories]);
 
-  useEffect(() => {
-    if (!scan) { setScannedFiles([]); return; }
-    let active = true;
-    setScannedFilesLoading(true);
-    const loadFiles = async () => {
-      const items: FileItem[] = [];
-      let next: string | undefined;
-      do {
-        const page = await api.filesList({ scanId: scan.scanId, limit: 500, ...(next ? { cursor: next } : {}) });
-        if (!active) return;
-        items.push(...page.items);
-        next = page.nextCursor;
-      } while (next);
-      if (active) setScannedFiles(items);
-    };
-    loadFiles().catch((e: unknown) => { if (active) { setScannedFiles([]); setError(toAppError(e)); } })
-      .finally(() => { if (active) setScannedFilesLoading(false); });
-    return () => { active = false; };
-  }, [scan, filesRevision]);
 
   useEffect(() => {
     if (!scan || !hasCommand(state.backend?.ping, "suggestions_list")) { setAssist(null); return; }
@@ -281,6 +261,9 @@ export function LiveCategories() {
   const expires = plan ? Date.parse(plan.expiresAt) : NaN;
   const expired = !Number.isFinite(expires) || now >= expires;
   const completePreview = !!plan && planComplete(plan);
+  // Built from the plan itself: loading every indexed file just to look these up cost hundreds of calls and lots of memory.
+  const scannedFiles = useMemo<FileItem[]>(() => (plan?.actions ?? []).map((action) => ({ id: action.fileId, name: action.name, path: action.from,
+    location: [], sizeBytes: action.sizeBytes, fileKind: inferFileKind(action.name), isPlaceholder: false, isSymlink: false })), [plan]);
   const filesById = useMemo(() => new Map(scannedFiles.map((file) => [file.id, file])), [scannedFiles]);
   const matchedPreview = !!plan && plan.actions.every((action) => filesById.has(action.fileId));
   const chosen = plan?.actions.filter((action) => {

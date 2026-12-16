@@ -173,7 +173,10 @@ export function LiveOverview() {
         <span className="ovz-hello-meta">
           <span className={`ov-dot ${ping ? "ok live" : "warn"}`} aria-hidden="true" />{ping ? "Connected" : state.backendError ?? "Connecting…"}
           <span className="ov-sep">·</span>{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-          {scan?.stale && <button className="ovx-link ovz-hello-action" onClick={() => goScope("scan")}><RefreshCw size={12} aria-hidden="true" /> Files changed · Rescan</button>}
+          {scan?.stale && <button className="ovx-link ovz-hello-action" disabled={!!access.run} onClick={() => {
+            const folder = access.folders?.find((item) => item.id === scan.folderId);
+            if (folder) void access.index([folder]); else goScope("scan");
+          }}><RefreshCw size={12} className={access.run ? "spin-icon" : undefined} aria-hidden="true" /> {access.run ? `Rescanning ${access.run.current}…` : "Files changed · Rescan"}</button>}
         </span>
         <h1>{greeting}</h1>
         <p>Here’s what FilePorter has done for you, and what’s worth tidying next.</p>

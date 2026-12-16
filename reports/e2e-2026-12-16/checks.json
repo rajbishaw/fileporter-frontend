@@ -1,0 +1,166 @@
+{
+ "at": "2026-12-16T05:52:31.224Z",
+ "results": [
+  {
+   "id": "BUG-01",
+   "title": "Clean up doesn't load every indexed file",
+   "ok": true,
+   "detail": "no bulk files_list calls",
+   "ms": 5640
+  },
+  {
+   "id": "BUG-02",
+   "title": "See suggestions opens a usable popup (no ‘missing files’ block)",
+   "ok": true,
+   "detail": "popup open, no missing-files banner",
+   "ms": 3550
+  },
+  {
+   "id": "BUG-03/04",
+   "title": "Storage Analytics is locked for the next release",
+   "ok": true,
+   "detail": "placeholder shown, no live controls",
+   "ms": 1784
+  },
+  {
+   "id": "BUG-05",
+   "title": "To organise banner total matches the chip",
+   "ok": true,
+   "detail": "chip 3 = banner",
+   "ms": 4441
+  },
+  {
+   "id": "BUG-06",
+   "title": "Overview “Files changed · Rescan” starts a rescan",
+   "ok": true,
+   "detail": "files_scan(fld-downloads)",
+   "ms": 2711
+  },
+  {
+   "id": "BUG-07",
+   "title": "Rules use the saved name-clash setting",
+   "ok": true,
+   "detail": "links to Settings",
+   "ms": 2497
+  },
+  {
+   "id": "BUG-08",
+   "title": "Large = 0 here points to locations that have large files",
+   "ok": true,
+   "detail": "hint shown",
+   "ms": 4739
+  },
+  {
+   "id": "BUG-09",
+   "title": "Sidebar Clean up has no raw file-count badge",
+   "ok": true,
+   "detail": "",
+   "ms": 1827
+  },
+  {
+   "id": "BUG-10",
+   "title": "Device details values wrap instead of clipping",
+   "ok": true,
+   "detail": "",
+   "ms": 1850
+  },
+  {
+   "id": "BUG-11",
+   "title": "Selection bar leaves room for the last rows",
+   "ok": true,
+   "detail": "",
+   "ms": 4962
+  },
+  {
+   "id": "BUG-12",
+   "title": "Prototype Mode/Platform switches are hidden in the desktop app",
+   "ok": true,
+   "detail": "",
+   "ms": 1818
+  },
+  {
+   "id": "BUG-13",
+   "title": "Storage bar segments open Clean up on that type",
+   "ok": true,
+   "detail": "Type = video",
+   "ms": 4368
+  },
+  {
+   "id": "BUG-14",
+   "title": "History “Trim history…” is not called “Clean up…”",
+   "ok": true,
+   "detail": "",
+   "ms": 1787
+  },
+  {
+   "id": "BUG-15",
+   "title": "Apply with a Type applies the plan shown (no new preview at click time)",
+   "ok": true,
+   "detail": "",
+   "ms": 5626
+  },
+  {
+   "id": "BUG-16",
+   "title": "Prototype labels say Clean up, not “Scan & Organize”",
+   "ok": true,
+   "detail": "",
+   "ms": 2
+  },
+  {
+   "id": "REG-01",
+   "title": "Every page loads without runtime or console errors",
+   "ok": true,
+   "detail": "11 pages clean",
+   "ms": 23575
+  },
+  {
+   "id": "REG-02",
+   "title": "Every sidebar link navigates",
+   "ok": true,
+   "detail": "",
+   "ms": 5899
+  },
+  {
+   "id": "REG-03",
+   "title": "Transfers tabs switch and Send starts the 6-step flow",
+   "ok": true,
+   "detail": "",
+   "ms": 3397
+  },
+  {
+   "id": "REG-04",
+   "title": "Clean up chips, Type dropdown, Clear filter and back link work",
+   "ok": true,
+   "detail": "",
+   "ms": 7291
+  },
+  {
+   "id": "REG-05",
+   "title": "Old deep links redirect to Clean up views",
+   "ok": true,
+   "detail": "",
+   "ms": 6700
+  },
+  {
+   "id": "REG-06",
+   "title": "Organise Apply → Move starts the operation",
+   "ok": true,
+   "detail": "",
+   "ms": 5153
+  },
+  {
+   "id": "REG-07",
+   "title": "Update banner “Later” dismisses it",
+   "ok": true,
+   "detail": "",
+   "ms": 2286
+  },
+  {
+   "id": "REG-08",
+   "title": "Scope popover and device/history expanders open",
+   "ok": true,
+   "detail": "",
+   "ms": 5315
+  }
+ ]
+}

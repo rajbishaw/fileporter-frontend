@@ -1,0 +1,284 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E2E · Clean up — Scan (entire computer)</title><style>
+:root{--bg:#0b1020;--card:#121a2e;--line:#1f2a44;--ink:#e6ebf5;--ink2:#93a0bb;--ok:#3ecf8e;--warn:#f5b84b;--err:#ff6b6b;--info:#6aa8ff;--mute:#6b7690}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 28px 80px}a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}h3{font-size:15px;margin:20px 0 8px}.sub{color:var(--ink2);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--ink2);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#0f1628}
+tr:last-child td{border-bottom:0}.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b.ok{background:#3ecf8e22;color:var(--ok)}.b.warn{background:#f5b84b22;color:var(--warn)}.b.err{background:#ff6b6b22;color:var(--err)}.b.info{background:#6aa8ff22;color:var(--info)}.b.mute{background:#6b769022;color:var(--mute)}
+code,.mono{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d3ea}.muted{color:var(--ink2)}
+.thumb{max-width:220px;max-height:60px;border-radius:6px;border:1px solid var(--line);background:#000}.shot{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.bug{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 10px}
+.bug.err{border-left-color:var(--err)}.bug.info{border-left-color:var(--info)}.bug.ok{border-left-color:var(--ok)}.bug h4{margin:0 0 4px;font-size:14px}.bug p{margin:4px 0;color:var(--ink2)}
+.bug .meta{font-size:12px;color:var(--ink2)}nav.top{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}.bar i{display:block;height:100%}details summary{cursor:pointer;color:var(--ink2)}</style></head><body><div class="wrap"><nav class="top"><a href="index.html">← All screens</a></nav><h1>Clean up — Scan (entire computer)</h1>
+  <p class="sub">URL <code>/?page=scan</code> · 64 interactions · 94 s · each control exercised on a fresh page load</p>
+  <div class="grid"><div class="kpi"><b>24</b><span><span class="b ok">Changed UI</span></span></div><div class="kpi"><b>4</b><span><span class="b warn">No visible effect</span></span></div><div class="kpi"><b>17</b><span><span class="b warn">Not clickable</span></span></div><div class="kpi"><b>16</b><span><span class="b ok">Navigated</span></span></div><div class="kpi"><b>2</b><span><span class="b mute">Disabled</span></span></div><div class="kpi"><b>1</b><span><span class="b ok">Opened UI</span></span></div></div>
+  <h2>Findings on this screen (2)</h2><div class="bug ok" id="BUG-01"><h4><span class="b err">high</span> <span class="b ok">Fixed</span> BUG-01 · Clean up loaded every indexed file into memory</h4>
+  <div class="meta">Page: Clean up · <code>src/pages/LiveCategories.tsx</code></div>
+  <p>The hidden Suggestions host paged files_list 500 at a time through the whole index.</p><p><b>Fix:</b> Its file list is now built from the plan's own actions; no bulk files_list calls.</p><p><b>Verified by:</b> <code>BUG-01</code></p></div><div class="bug ok" id="BUG-16"><h4><span class="b info">low</span> <span class="b ok">Fixed</span> BUG-16 · Old “Scan &amp; Organize” labels</h4>
+  <div class="meta">Page: Web prototype</div>
+  <p></p><p><b>Fix:</b> Renamed to Clean up.</p><p><b>Verified by:</b> <code>BUG-16</code></p></div>
+  <h2>Screen on load</h2><img class="shot" src="shots/cleanup-scan-page.png" alt="">
+  
+  <details><summary>Backend calls on load (45)</summary><p class="mono">plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, plugin:event|listen, folders_list, app_ping, platform_capabilities, settings_get, devices_list, folders_list, devices_list, scans_latest, app_update_check, duplicates_list, suggestions_list, categorize_preview, categories_summary, files_list, settings_get, folders_list, categories_summary, suggestions_list, categorize_preview, categories_summary, files_list, settings_get, folders_list, categories_summary, suggestions_list, categorize_preview, files_thumbnail, files_thumbnail, files_thumbnail, files_thumbnail</p></details>
+  <h2>Every control</h2><table><thead><tr><th>#</th><th>Control</th><th>Label / type</th><th>Result</th><th>Backend calls</th><th>Errors</th></tr></thead><tbody><tr><td class="muted">1</td><td><img class="thumb" src="shots/cleanup-scan-011.png" alt="" loading="lazy"></td>
+    <td><b>Collapse sidebar</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">2</td><td><img class="thumb" src="shots/cleanup-scan-012.png" alt="" loading="lazy"></td>
+    <td><b>Restart to update</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">app_update_install</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">3</td><td><img class="thumb" src="shots/cleanup-scan-013.png" alt="" loading="lazy"></td>
+    <td><b>Later</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-scan-013-after.png">after screenshot</a></td></tr><tr><td class="muted">4</td><td><img class="thumb" src="shots/cleanup-scan-014.png" alt="" loading="lazy"></td>
+    <td><b>Clean up</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → What do you want to clean up?</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">5</td><td><img class="thumb" src="shots/cleanup-scan-015.png" alt="" loading="lazy"></td>
+    <td><b>Change what you work with</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-scan-015-after.png">after screenshot</a></td></tr><tr><td class="muted">6</td><td><img class="thumb" src="shots/cleanup-scan-016-o0.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Downloads · 1,284 files<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">7</td><td><img class="thumb" src="shots/cleanup-scan-016-o1.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Pictures · not indexed<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → All files1,284 loc=Pictures · 1,284 files</span></td>
+    <td class="mono">files_scan<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>settings_get<br>folders_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">8</td><td><img class="thumb" src="shots/cleanup-scan-016-o2.png" alt="" loading="lazy"></td>
+    <td><b>Downloads · 1,284 files Pictures · not indexed Backup (external drive) (unavaila</b><br><span class="muted">option:</span> Backup (external drive) (unavailable)<br><code>select</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.selectOption: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">9</td><td><img class="thumb" src="shots/cleanup-scan-017.png" alt="" loading="lazy"></td>
+    <td><b>Search files</b><br><code>input[search]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">10</td><td><img class="thumb" src="shots/cleanup-scan-018-o0.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Name<br><code>select</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-scan-018-o0-after.png">after screenshot</a></td></tr><tr><td class="muted">11</td><td><img class="thumb" src="shots/cleanup-scan-018-o1.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Type<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">12</td><td><img class="thumb" src="shots/cleanup-scan-018-o2.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Size<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">13</td><td><img class="thumb" src="shots/cleanup-scan-018-o3.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Date modified<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">14</td><td><img class="thumb" src="shots/cleanup-scan-018-o4.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Location<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">15</td><td><img class="thumb" src="shots/cleanup-scan-018-o5.png" alt="" loading="lazy"></td>
+    <td><b>Sort by</b><br><span class="muted">option:</span> Largest first<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">16</td><td><img class="thumb" src="shots/cleanup-scan-019.png" alt="" loading="lazy"></td>
+    <td><b>Sorted ascending; switch to descending</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [All files1,284 loc=Downloads · 1,284 files]</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">17</td><td><img class="thumb" src="shots/cleanup-scan-020.png" alt="" loading="lazy"></td>
+    <td><b>More filters</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">18</td><td><img class="thumb" src="shots/cleanup-scan-021.png" alt="" loading="lazy"></td>
+    <td><b>Small</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">19</td><td><img class="thumb" src="shots/cleanup-scan-022.png" alt="" loading="lazy"></td>
+    <td><b>Medium</b><br><code>button</code></td>
+    <td><span class="b warn">No visible effect</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"><br><a href="shots/cleanup-scan-022-after.png">after screenshot</a></td></tr><tr><td class="muted">20</td><td><img class="thumb" src="shots/cleanup-scan-023.png" alt="" loading="lazy"></td>
+    <td><b>Large</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">21</td><td><img class="thumb" src="shots/cleanup-scan-024.png" alt="" loading="lazy"></td>
+    <td><b>Rescan</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_scan<br>duplicates_list<br>suggestions_list<br>categorize_preview<br>categories_summary<br>files_list<br>categories_summary<br>suggestions_list<br>categorize_preview<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">22</td><td><img class="thumb" src="shots/cleanup-scan-025.png" alt="" loading="lazy"></td>
+    <td><b>Minimum size in MB</b><br><code>input[number]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">23</td><td><img class="thumb" src="shots/cleanup-scan-026.png" alt="" loading="lazy"></td>
+    <td><b>Maximum size in MB</b><br><code>input[number]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">24</td><td><img class="thumb" src="shots/cleanup-scan-027.png" alt="" loading="lazy"></td>
+    <td><b>Modified after</b><br><code>input[date]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">25</td><td><img class="thumb" src="shots/cleanup-scan-028.png" alt="" loading="lazy"></td>
+    <td><b>Modified before</b><br><code>input[date]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.fill: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">26</td><td><img class="thumb" src="shots/cleanup-scan-029.png" alt="" loading="lazy"></td>
+    <td><b>on</b><br><code>input[checkbox]</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">27</td><td><img class="thumb" src="shots/cleanup-scan-030.png" alt="" loading="lazy"></td>
+    <td><b>Reset</b><br><code>button</code></td>
+    <td><span class="b mute">Disabled</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">28</td><td><img class="thumb" src="shots/cleanup-scan-031.png" alt="" loading="lazy"></td>
+    <td><b>Done</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">29</td><td><img class="thumb" src="shots/cleanup-scan-032.png" alt="" loading="lazy"></td>
+    <td><b>All files 1,284</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">30</td><td><img class="thumb" src="shots/cleanup-scan-033.png" alt="" loading="lazy"></td>
+    <td><b>To organise 3</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [To organise3 loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → To organise3 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>categorize_preview<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">31</td><td><img class="thumb" src="shots/cleanup-scan-034.png" alt="" loading="lazy"></td>
+    <td><b>Duplicates 22</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Duplicates22 loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → Duplicates22 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">duplicates_list<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">32</td><td><img class="thumb" src="shots/cleanup-scan-035.png" alt="" loading="lazy"></td>
+    <td><b>Large 1</b><br><code>button</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [Large1 loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → Large1 loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">33</td><td><img class="thumb" src="shots/cleanup-scan-036-o0.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> All types<br><code>select</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">34</td><td><img class="thumb" src="shots/cleanup-scan-036-o1.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Documents (412)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=document loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=document loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">35</td><td><img class="thumb" src="shots/cleanup-scan-036-o2.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Images (538)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=image loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=image loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">36</td><td><img class="thumb" src="shots/cleanup-scan-036-o3.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Videos (41)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=video loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=video loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">37</td><td><img class="thumb" src="shots/cleanup-scan-036-o4.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Audio (22)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=audio loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=audio loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">38</td><td><img class="thumb" src="shots/cleanup-scan-036-o5.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Archives (63)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=archive loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=archive loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">39</td><td><img class="thumb" src="shots/cleanup-scan-036-o6.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Code (120)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=code loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=code loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">40</td><td><img class="thumb" src="shots/cleanup-scan-036-o7.png" alt="" loading="lazy"></td>
+    <td><b>All types Documents (412) Images (538) Videos (41) Audio (22) Archives (63) Code</b><br><span class="muted">option:</span> Other (88)<br><code>select</code></td>
+    <td><span class="b ok">Navigated</span><br><span class="muted">Clean up → Clean up [type=other loc=Downloads · 1,284 files]</span><br><span class="muted">view: All files1,284 loc=Downloads · 1,284 files → type=other loc=Downloads · 1,284 files</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">41</td><td><img class="thumb" src="shots/cleanup-scan-037.png" alt="" loading="lazy"></td>
+    <td><b>Select every file on this page</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">42</td><td><img class="thumb" src="shots/cleanup-scan-038.png" alt="" loading="lazy"></td>
+    <td><b>Select Q3 Board Deck.pptx</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">43</td><td><img class="thumb" src="shots/cleanup-scan-039.png" alt="" loading="lazy"></td>
+    <td><b>Details for Q3 Board Deck.pptx</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">44</td><td><img class="thumb" src="shots/cleanup-scan-040.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">45</td><td><img class="thumb" src="shots/cleanup-scan-041.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">46</td><td><img class="thumb" src="shots/cleanup-scan-042.png" alt="" loading="lazy"></td>
+    <td><b>Select IMG_4021.HEIC</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">47</td><td><img class="thumb" src="shots/cleanup-scan-043.png" alt="" loading="lazy"></td>
+    <td><b>Details for IMG_4021.HEIC</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">48</td><td><img class="thumb" src="shots/cleanup-scan-044.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">49</td><td><img class="thumb" src="shots/cleanup-scan-045.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">50</td><td><img class="thumb" src="shots/cleanup-scan-046.png" alt="" loading="lazy"></td>
+    <td><b>Select IMG_4021 (1).HEIC</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">51</td><td><img class="thumb" src="shots/cleanup-scan-047.png" alt="" loading="lazy"></td>
+    <td><b>Details for IMG_4021 (1).HEIC</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">52</td><td><img class="thumb" src="shots/cleanup-scan-048.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">53</td><td><img class="thumb" src="shots/cleanup-scan-049.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">54</td><td><img class="thumb" src="shots/cleanup-scan-050.png" alt="" loading="lazy"></td>
+    <td><b>Select Screenshot 2026-12-11 at 09.14.png</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">55</td><td><img class="thumb" src="shots/cleanup-scan-051.png" alt="" loading="lazy"></td>
+    <td><b>Details for Screenshot 2026-12-11 at 09.14.png</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">56</td><td><img class="thumb" src="shots/cleanup-scan-052.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">57</td><td><img class="thumb" src="shots/cleanup-scan-053.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">58</td><td><img class="thumb" src="shots/cleanup-scan-054.png" alt="" loading="lazy"></td>
+    <td><b>Select Invoice_March_2026.pdf</b><br><code>input[checkbox]</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">59</td><td><img class="thumb" src="shots/cleanup-scan-055.png" alt="" loading="lazy"></td>
+    <td><b>Details for Invoice_March_2026.pdf</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">60</td><td><img class="thumb" src="shots/cleanup-scan-056.png" alt="" loading="lazy"></td>
+    <td><b>More info</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">61</td><td><img class="thumb" src="shots/cleanup-scan-057.png" alt="" loading="lazy"></td>
+    <td><b>Show in Finder</b><br><code>button</code></td>
+    <td><span class="b warn">Not clickable</span><br><span class="muted">elementHandle.click: Timeout 2500ms exceeded.</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">62</td><td><img class="thumb" src="shots/cleanup-scan-058.png" alt="" loading="lazy"></td>
+    <td><b>Previous</b><br><code>button</code></td>
+    <td><span class="b mute">Disabled</span></td>
+    <td class="mono"></td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">63</td><td><img class="thumb" src="shots/cleanup-scan-059.png" alt="" loading="lazy"></td>
+    <td><b>Next</b><br><code>button</code></td>
+    <td><span class="b ok">Changed UI</span></td>
+    <td class="mono">files_list</td>
+    <td class="mono" style="color:var(--err)"></td></tr><tr><td class="muted">64</td><td><img class="thumb" src="shots/cleanup-scan-060.png" alt="" loading="lazy"></td>
+    <td><b>Open FilePorter Suggestions, 48 pending</b><br><code>button</code></td>
+    <td><span class="b ok">Opened UI</span></td>
+    <td class="mono">files_thumbnail<br>files_thumbnail<br>files_thumbnail</td>
+    <td class="mono" style="color:var(--err)"></td></tr></tbody></table></div></body></html>

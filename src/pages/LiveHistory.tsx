@@ -200,7 +200,7 @@ export function LiveHistory() {
         </span>
         {filtered && <button className="btn sm ghost" onClick={() => filter(() => { setKind(""); setStatus(""); setFrom(""); setTo(""); setQuery(""); setAppliedQuery(""); })}>Clear filters</button>}
         <span className="flex-1"></span>
-        <details className="hist-cleanup"><summary>Clean up…</summary><div className="hist-cleanup-body">
+        <details className="hist-cleanup"><summary>Trim history…</summary><div className="hist-cleanup-body">
           <label className="small">Clear file details older than <input type="number" min={0} aria-label="Days" className="w-[64px]" value={pruneDays} onChange={(e) => setPruneDays(e.target.value)} /> days</label>
           <button className="btn sm" disabled={pruning} onClick={() => { void prune(); }}>{pruning ? "Clearing…" : "Clear"}</button>
           <p className="small muted">Activities stay listed but can’t be undone afterwards.</p>

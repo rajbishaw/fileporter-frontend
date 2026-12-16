@@ -1,0 +1,39 @@
+{
+ "meta": {"title": "FilePorter — E2E verification run (bug fixes)", "date": "16 Dec 2026 · branch revamp/ui-experience · headless Chrome 1280×860 · fixture mock backend"},
+ "summary": [
+  "All 16 findings from the 15 Dec bug-discovery run are fixed in the frontend and each has an automated check that passes. The full crawl exercised every control on every screen on a fresh load and recorded no crashes, no runtime/console errors and no failing backend calls.",
+  "Five items still need backend work to replace frontend workarounds (B-10, B-17, B-18, B-19, B-20); they are in the backend repo at docs/frontend/handoff-2026-12-16.md."
+ ],
+ "method": [
+  "npm run e2e:checks — 23 assertions: one per fixed bug plus regressions (pages load cleanly, sidebar links, Transfers tabs, Clean up chips/Type/back link, deep-link redirects, Organise Apply, banner, popovers).",
+  "node e2e/crawl.mjs — every button, tab, link, input and dropdown option on 18 screens, each on its own fresh load, recording backend calls, errors, navigation and the view it lands on.",
+  "Remaining “No visible effect” / “Not clickable” rows are controls inside collapsed panels or already-selected options; the popovers, expanders and the update banner among them are covered by REG-07/REG-08."
+ ],
+ "bugs": [
+  {"id":"BUG-01","severity":"high","status":"fixed","pageId":"cleanup-scan","page":"Clean up","title":"Clean up loaded every indexed file into memory","detail":"The hidden Suggestions host paged files_list 500 at a time through the whole index.","fix":"Its file list is now built from the plan's own actions; no bulk files_list calls.","check":"BUG-01","where":"src/pages/LiveCategories.tsx"},
+  {"id":"BUG-02","severity":"high","status":"fixed","pageId":"overview","page":"Overview → See suggestions","title":"Suggestions popup Apply was blocked by a ‘missing files’ check","detail":"The check compared the plan with the bulk file list from BUG-01.","fix":"Plan actions are the source of truth; the banner no longer appears.","check":"BUG-02"},
+  {"id":"BUG-03","severity":"medium","status":"fixed","pageId":"storage","page":"Storage Analytics","title":"Category links lost the file type","detail":"Links landed on the Clean up start screen.","fix":"Links choose the entire-computer scope first (same as Overview). The page itself is now locked.","check":"BUG-03/04","where":"src/pages/LiveStorage.tsx"},
+  {"id":"BUG-04","severity":"medium","status":"fixed","pageId":"storage","page":"Storage Analytics","title":"Locked page was live and could re-index","detail":"Storage Analytics is planned for the next release.","fix":"Locked pages show a ‘coming in a future release’ placeholder; no live controls or backend work.","check":"BUG-03/04","where":"src/App.tsx"},
+  {"id":"BUG-05","severity":"medium","status":"fixed","pageId":"cleanup-organise","page":"Clean up → To organise","title":"Banner total disagreed with the chip","detail":"All types summed seven per-type previews.","fix":"All types uses the full plan's actionCount/totalBytes; one type uses that type's preview.","check":"BUG-05"},
+  {"id":"BUG-06","severity":"medium","status":"fixed","pageId":"overview","page":"Overview","title":"“Files changed · Rescan” only navigated","detail":"","fix":"Runs files_scan for the stale folder and shows progress on the link.","check":"BUG-06"},
+  {"id":"BUG-07","severity":"medium","status":"fixed","pageId":"rules","page":"Folder Rules","title":"Unsaved name-clash dropdown duplicated Settings","detail":"","fix":"Removed; Rules show the saved default with ‘Change in Settings’.","check":"BUG-07"},
+  {"id":"BUG-08","severity":"medium","status":"fixed","pageId":"cleanup-large","page":"Clean up → Large","title":"Large = 0 with no hint","detail":"macOS can keep FilePorter out of Desktop/Documents/Pictures in the home scan.","fix":"Empty state lists other indexed locations with large files (‘7 in Pictures · Show’) and explains Full Disk Access. Exact data needs B-17/B-20.","check":"BUG-08"},
+  {"id":"BUG-09","severity":"low","status":"fixed","pageId":"overview","page":"Sidebar","title":"Raw file-count badge on Clean up","detail":"","fix":"Badge removed.","check":"BUG-09"},
+  {"id":"BUG-10","severity":"low","status":"fixed","pageId":"devices","page":"Nearby Devices","title":"Device details clipped","detail":"","fix":"Details take the full card width and values wrap.","check":"BUG-10"},
+  {"id":"BUG-11","severity":"low","status":"fixed","pageId":"cleanup-duplicates","page":"Clean up → Duplicates","title":"Selection bar covered the last rows","detail":"","fix":"Lists reserve space under the floating bar.","check":"BUG-11"},
+  {"id":"BUG-12","severity":"ux","status":"fixed","pageId":"overview","page":"App shell","title":"Prototype Mode/Platform switches in the desktop app","detail":"","fix":"Hidden in the desktop app, which always runs in normal mode.","check":"BUG-12"},
+  {"id":"BUG-13","severity":"ux","status":"fixed","pageId":"overview","page":"Overview","title":"Storage bar segments did nothing","detail":"","fix":"Segments open Clean up on that type, like the legend.","check":"BUG-13"},
+  {"id":"BUG-14","severity":"ux","status":"fixed","pageId":"history","page":"History & Undo","title":"“Clean up…” name clash","detail":"","fix":"Renamed to “Trim history…”.","check":"BUG-14"},
+  {"id":"BUG-15","severity":"low","status":"fixed","pageId":"cleanup-organise","page":"Clean up → To organise","title":"Apply with a Type built a new plan at click time","detail":"","fix":"Applies the per-type plan whose numbers are shown; E_PLAN_STALE if files changed.","check":"BUG-15"},
+  {"id":"BUG-16","severity":"low","status":"fixed","pageId":"cleanup-scan","page":"Web prototype","title":"Old “Scan & Organize” labels","detail":"","fix":"Renamed to Clean up.","check":"BUG-16"},
+  {"id":"B-17","severity":"high","status":"backend","pageId":"cleanup-large","page":"Backend","title":"Report OS-protected folders skipped during a scan","detail":"Needed to explain missing Desktop/Documents/Pictures exactly instead of a generic hint.","fix":"ScanSummary.skippedProtected; never fail the whole scan."},
+  {"id":"B-18","severity":"high","status":"backend","pageId":"cleanup-duplicates","page":"Backend","title":"overview_summary.duplicates disagrees with duplicates_list","detail":"98,622 vs 34 files / 17 groups on a real home scan.","fix":"One definition everywhere, or rename the field."},
+  {"id":"B-10","severity":"medium","status":"backend","pageId":"cleanup-organise","page":"Backend","title":"Counts without writing a plan","detail":"categorize_preview stores a plan on every call.","fix":"categorize_count({ scanId, kinds? })."},
+  {"id":"B-19","severity":"medium","status":"backend","pageId":"cleanup-organise","page":"Backend","title":"Per-kind totals on the plan","detail":"Avoids 7 per-type previews per visit.","fix":"Plan.byKind."},
+  {"id":"B-20","severity":"medium","status":"backend","pageId":"cleanup-large","page":"Backend","title":"Per-scan suggestion totals in one call","detail":"Large empty state and Overview call suggestions_list per indexed location.","fix":"suggestions_totals({ scanIds })."}
+ ],
+ "notes": [
+  "Mock-data artefacts are not bugs: preview ‘expired’ (fixed fixture dates), sidebar version 0.1.0 vs banner 0.2.2, each type showing the same count under To organise, operations that stay at ‘Starting…’ (the mock emits no completion events).",
+  "Not exercised (need the real backend/OS): native folder pickers, macOS privacy prompts, transfers between two computers, update install."
+ ]
+}

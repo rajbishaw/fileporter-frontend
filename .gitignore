@@ -25,3 +25,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# E2E raw output
+reports/.e2e-raw
+reports/e2e-checks.json
