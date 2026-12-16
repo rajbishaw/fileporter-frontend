@@ -295,6 +295,89 @@ The following are proposed follow-up work, not capabilities currently claimed by
   a live duplicate check completed. Folder-picker interaction was checked with mocked desktop IPC.
   Full native end-to-end coverage, Windows and two-device sharing remain to be verified.
 
+## Backend sign-off — 13 Dec 2026
+
+**Status: signed off by the backend, contract 0.7.0** (fileporter-backend `develop`). Every item in the addendum above was reviewed. Each was built and tested, or is answered below; nothing is left open on the backend side. The frontend work these enable is listed in [`HANDOFF_2026-12-14.md`](HANDOFF_2026-12-14.md) (the latest update and handoff; it includes the 13 Dec handoff).
+
+### Baseline and delivery
+
+| Item | Result |
+|---|---|
+| Integrate the working-tree backend changes onto the right branch | Done. Backend PR #2 is merged into `develop`, with the 0.6.0 duplicate, rule and paging work. Icons now live in the backend repo and `frontendDist` uses the real folder name, so CI doesn't need a sibling checkout. |
+| Review and test migrations 4–7, upgrade from schema 3, backup and recovery | Done. Migrations now run 1–11. **Before upgrading an existing database the backend saves a copy** (`fileporter.db.pre-<n>.bak`, the last 2 kept). Tests: `upgrade_backs_up_the_old_database` and `failed_migration_leaves_the_database_usable`. Checked on the real 300 MB desktop database: upgraded from schema 7 to 11 in about 3 s, with a backup written first. |
+| Publish compatible bindings; update the contract version | Done. `/bindings` is regenerated (CI checks it's current). The contract is **0.7.0**, and the frontend check is updated in this PR. |
+
+### Local backend additions
+
+| Addition | Result |
+|---|---|
+| `files_thumbnail({ id })` | Merged and tested: IPC test plus fixture. It resolves only scanned file IDs inside granted folders and rejects symlinks and placeholders. Limits: 20 MiB / 512 px for images; Quick Look up to 2 GiB on macOS. Windows/Linux preview images only, and return `null` for documents and videos (documented). |
+| `operation_apply_selected` | Merged and tested. It refuses empty, duplicate, unknown and non-categorise selections, and checks the plan isn't stale. Replace confirmation is needed only for a selected Replace. The plan is used up after applying. Progress, History and Undo are unchanged. New test: 150-action preview applied through it. |
+
+### Contract details the frontend relies on
+
+| Detail | Result |
+|---|---|
+| `duplicates_find` job; paged `duplicates_list` with totals; at most 50 files per group; unlisted copies protected | Kept. Test: a 60-copy group cleanup keeps a copy and can be undone. 0.7.0 adds project-aware groups. **Behaviour change:** the default list is the user's own files of 64 KB or more; see the new handoff, section 2. |
+| Previews return the first 100 actions plus `plan_actions`; incomplete previews refused; errors for expired or invalid cursors | Kept. Tests: 150-action apply; expired plan; bad cursor. |
+| Preview first; events with operation ID; stale, conflict, Trash, journal and Undo safeguards | Kept for every new action (`trashFolder`, `archive`, cleanup, partial undo). Every new change is journalled before it happens. |
+| **Duplicate removal failure (not reproduced)** | **Found and fixed.** Every operation that only moves files to the Trash (duplicate removal, cleanup) showed **0 files** in History and in the operation detail, though the files really were moved and undo worked. Counting now includes Trash rows (except the one a Replace makes). Test `duplicates_trash_counts_in_history_and_undo` sends duplicates to the Trash through IPC with a real folder, checks the counts in both views, then undoes. |
+| `folders_grant` returns nothing on cancel; scans start only after a folder is picked | Unchanged; no backend change needed. |
+| The suggestions popup loads scan metadata and plan pages into memory | Answered with paged `suggestions_list` (below). The 0.6.0 paging shapes are unchanged. |
+
+### Outstanding requests
+
+| # | Request | Result |
+|---|---|---|
+| 1 | Duplicate suggestions without starting detection or suggesting the last copy | **Done.** `suggestions_list` kind `duplicates` reads only finished checks (`duplicatesChecked: false` otherwise, never starts one), and never suggests the copy that stays (`keepFileId`). Duplicate groups also carry `context`, `confidence`, `reason` and `preselect`, which the Duplicates screen uses in this PR. |
+| 2 | Safe, previewable cleanup and archive actions | **Done.** `cleanup_preview { action: trash \| moveToFolder \| archive }` returns a normal plan applied with `operation_apply`, with per-file outcomes, History and Undo. Archive zips the files, checks every entry against the originals with BLAKE3, and only then moves the originals to the Trash; if anything fails, nothing changes. Undo puts the originals back, then trashes the zip. Archive undo is macOS only (Windows/Linux refuse it with a reason). It never deletes permanently and never removes the last copy of a duplicate. Large (≥ 500 MB, adjustable), temporary and old files are suggestion kinds. |
+| 3 | Freshness and dismissal | **Done.** Granted folders are watched (`folder://changed`, `ScanSummary.stale`, setting `watchFolders`, capability `folderMonitoring: true`). Dismissals are stored in the backend (`suggestions_dismiss` / `suggestions_restore`) under a stable ID from folder, path, size and modified time, so a changed file comes back. Old file IDs after a rescan stay `E_NOT_FOUND` and are never reused. |
+| 4 | Preview coverage | **Done.** `transfer_item_thumbnail` and `history_item_thumbnail` resolve paths from the backend's own records (sharing now records every sent and received file) and never accept a path from the UI. `FileDetail.addedAt` is the macOS "Date Added", separate from creation time. **Limit:** document and video previews on Windows return `null`; images work everywhere. |
+| 5 | Compatibility and validation | **Done.** `app_ping().commands` lists every command, for feature detection; a test checks each command has a fixture. Tests added: >100-action previews, >50-copy groups, stale and expired plans, a concurrent change, a partial failure then undo, recovery after an interrupted operation, a failed migration, and duplicate Trash plus undo end to end. Windows and Linux are compiled and tested by CI on every push. |
+
+### Also delivered (from the backend enhancement review)
+
+- **Sharing:**
+  - resume from the last verified byte, with automatic retry and `transfer_resume`;
+  - a heartbeat that spots a lost link in 20 s;
+  - keeps the computer awake during transfers;
+  - a free-space check before accepting;
+  - speed and time left;
+  - `device_self` for manual add;
+  - batched flush on Windows;
+  - an upload limit and a default receive folder.
+- **Overview, Scan, Organise, Rules, History:**
+  - `overview_summary`;
+  - list totals and filters;
+  - organise by date, with code projects left out;
+  - custom categories;
+  - rules on change or daily (preview only);
+  - rule order and any/all matching;
+  - partial undo;
+  - history filters and optional cleanup.
+- **Duplicates:**
+  - which copy to keep;
+  - kept groups remembered;
+  - exclusions;
+  - dependency folders you can reinstall (`node_modules`…);
+  - identical folders;
+  - duplicates across all folders.
+- **Not built:** similar photos and faster rescans. Faster rescans were measured: skipping unchanged folders would miss edited files and save little.
+
+### Verification
+
+- Backend, on the merged code:
+  - `cargo fmt --check` and `cargo clippy --workspace --all-targets --all-features -D warnings` are clean;
+  - **339 tests pass, 0 fail**;
+  - the sharing and app tests passed 3 times in a row.
+- Release-build timings on a real 194K-file Downloads scan:
+  - first duplicates page 85–101 ms;
+  - `suggestions_list` duplicates 73 ms;
+  - `overview_summary` 89 ms in a debug build.
+- Desktop app: rebuilt and restarted on the real database, which upgraded from schema 7 to 11 with a backup first. Duplicate groups are kept across restarts and not rebuilt.
+- Frontend (this PR): `tsc`, 23 Node tests and `npm run build` pass.
+- **Not covered here:** Windows and Linux run only in CI. Two-computer sharing over real Wi-Fi was tested with two nodes on one machine (drop, restart, tamper, heartbeat and bandwidth cases), not on two physical computers.
+
 ---
 
 > Historical prototype snapshot: this document predates the backend integration and does not

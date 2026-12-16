@@ -51,7 +51,7 @@ function FileListCard({ item, size, load }: { item: FileListItem; size: FileView
       </label> : <strong className="file-name" title={file.name}>{file.name}</strong>}
       <span className="file-card-type small muted">{folder ? "Folder" : fileType(file.name)}</span>
       <span className="file-card-size small muted">{sizeUnavailable ? "Size unavailable" : fmt(file.size)}</span>
-      <span className="file-card-date small muted">{fileDate(file.modifiedAt)}</span>
+      <span className="file-card-date small muted">{file.modifiedAt === undefined ? "" : fileDate(file.modifiedAt)}</span>
       {hasMore && <button type="button" className="file-card-more" aria-label={`Details for ${file.name}`} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Details</button>}
       {file.path && (!compactPath || expanded) && <span className="file-card-extra path">{file.path}</span>}
       {description && <div className="file-card-extra small muted">{description}</div>}

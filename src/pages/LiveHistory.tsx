@@ -52,6 +52,10 @@ export function LiveHistory() {
   const [confirmItems, setConfirmItems] = useState<string[] | undefined>();
   const [pruneDays, setPruneDays] = useState("90");
   const [pruning, setPruning] = useState(false);
+  // The list only pre-checks undo (no disk work); remember operations whose
+  // full check refused, so their row shows the reason instead of Undo.
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const canUndo = (entry: OperationSummary) => entry.undoable && !refused[entry.operationId];
   const filters = useMemo(() => ({
     ...(kind ? { kind } : {}), ...(status ? { status } : {}),
     ...(from ? { from: new Date(`${from}T00:00:00`).toISOString() } : {}),
@@ -88,7 +92,7 @@ export function LiveHistory() {
     let active = true;
     api.historyList({ limit: 50 }).then((page) => {
       if (!active) return;
-      const latest = page.items.find((entry) => entry.undoable);
+      const latest = page.items.find(canUndo);
       if (latest) { setConfirm(latest); setConfirmItems(undefined); }
       else toast("There is no recent operation that can be undone.");
     }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
@@ -107,7 +111,7 @@ export function LiveHistory() {
   };
 
   const undo = async (entry: OperationSummary, itemIds?: string[]) => {
-    if (starting || operationId || !entry.undoable) return;
+    if (starting || operationId || !canUndo(entry)) return;
     setStarting(true);
     setError(null);
     setResult(null);
@@ -128,7 +132,9 @@ export function LiveHistory() {
         }
       });
     } catch (e) {
-      setError(toAppError(e));
+      const err = toAppError(e);
+      if (err.code === "E_UNDO_UNAVAILABLE") setRefused((prev) => ({ ...prev, [entry.operationId]: err.message }));
+      setError(err);
       setConfirm(null);
       setRefresh((value) => value + 1);
     } finally {
@@ -225,12 +231,12 @@ export function LiveHistory() {
                 <td className="col-nowrap muted" title={new Date(entry.startedAt).toLocaleString()}>{new Date(entry.startedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                 <td><span className={`share-pill ${STATUS_TONES[entry.status]}`}>{STATUS_LABELS[entry.status]}</span></td>
                 <td className="col-actions"><div className="row-actions">
-                  {entry.undoable && <button className="btn sm" disabled={!!operationId || starting} onClick={() => { setConfirm(entry); setConfirmItems(undefined); }}>Undo</button>}
+                  {canUndo(entry) && <button className="btn sm" disabled={!!operationId || starting} onClick={() => { setConfirm(entry); setConfirmItems(undefined); }}>Undo</button>}
                   <RowMenu label={`More actions for ${entry.title}`} items={[
                     { label: "View files", icon: <ListTree size={13} aria-hidden="true" />, onSelect: () => { void openDetail(entry.operationId); } },
-                    ...(entry.undoable ? [{ label: "Undo…", icon: <Undo2 size={13} aria-hidden="true" />, onSelect: () => { setConfirm(entry); setConfirmItems(undefined); }, disabled: !!operationId || starting }] : []),
+                    ...(canUndo(entry) ? [{ label: "Undo…", icon: <Undo2 size={13} aria-hidden="true" />, onSelect: () => { setConfirm(entry); setConfirmItems(undefined); }, disabled: !!operationId || starting }] : []),
                   ]} />
-                </div>{!entry.undoable && entry.undoUnavailableReason && <span className="hist-note" title={entry.undoUnavailableReason}>Can’t undo</span>}</td>
+                </div>{!canUndo(entry) && (refused[entry.operationId] ?? entry.undoUnavailableReason) && <span className="hist-note" title={refused[entry.operationId] ?? entry.undoUnavailableReason ?? undefined}>Can’t undo</span>}</td>
               </tr>;
             })}</tbody>
           </table>

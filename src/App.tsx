@@ -168,7 +168,10 @@ function Shell() {
     const el = contentRef.current;
     if (!el || state.navTick === 0) return;
     el.scrollTop = 0;
-    el.focus({ preventScroll: true });
+    // A shortcut (such as Ctrl/⌘+F) may already have focused a control on the
+    // new screen; keep that focus instead of moving it to the content area.
+    const active = document.activeElement;
+    if (!active || active === el || !el.contains(active)) el.focus({ preventScroll: true });
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
