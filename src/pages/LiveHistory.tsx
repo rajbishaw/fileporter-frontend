@@ -1,266 +1,391 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Copy, FolderInput, ListTree, Search, Trash2, Undo2, Wand2, X, XCircle, type LucideIcon } from "lucide-react";
-import { RowMenu } from "../components/RowMenu";
-import type { AppError } from "@bindings/AppError";
-import type { OpCompleted } from "@bindings/OpCompleted";
-import type { OpProgress } from "@bindings/OpProgress";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { OperationDetail } from "@bindings/OperationDetail";
 import type { OperationKind } from "@bindings/OperationKind";
-import type { OperationStatus } from "@bindings/OperationStatus";
-import type { OperationSummary } from "@bindings/OperationSummary";
+import type { TransferItem } from "@bindings/TransferItem";
 import { api } from "../backend/api";
 import { toAppError } from "../backend/call";
-import { track } from "../backend/events";
-import { FileListView } from "../components/FileListView";
+import { onBackendEvent, track } from "../backend/events";
+import { DetailPanel, type DetailItem } from "../components/history/DetailPanel";
+import {
+  addPage, emptySource, FILTER_KINDS, FINAL_TRANSFER, feedEntries, feedHasMore, fmtBytes, itemOutcome, matchesQuery,
+  operationEntry, retentionLine, sourcesToAdvance, transferEntry, type FeedSource, type HistoryEntryView, type HistoryFilter,
+} from "../components/history/feed";
+import { HistoryView } from "../components/history/HistoryView";
+import { Notice, type NoticeState } from "../components/history/Notice";
+import type { UndoRequest } from "../components/history/UndoConfirm";
 import { createThumbnailLoader, inferFileKind } from "../lib/categoryFiles";
 import { useApp } from "../state/AppContext";
+import { useSharing } from "../state/SharingContext";
 
-const STATUS_LABELS: Record<OperationStatus, string> = {
-  running: "Running", completed: "Completed", partial: "Partly completed", cancelled: "Cancelled",
-  failed: "Failed", undone: "Undone", partiallyUndone: "Partly undone",
-};
-const KIND_LABELS: Record<OperationKind, string> = {
-  scan: "Scan", categorize: "Organise", duplicates: "Duplicates", rule: "Rule", undo: "Undo", cleanup: "Clean-up",
-};
-const KIND_ICONS: Record<OperationKind, LucideIcon> = { scan: Search, cleanup: Trash2, duplicates: Copy, rule: Wand2, categorize: FolderInput, undo: Undo2 };
-const STATUS_TONES: Record<OperationStatus, string> = {
-  running: "info", completed: "ok", partial: "warn", cancelled: "mute", failed: "err", undone: "mute", partiallyUndone: "warn",
+const FILTERS: HistoryFilter[] = ["all", "cleanup", "organize", "transfers", "scans"];
+const PAGE = 50;
+
+type SourceSpec = { type: "operations"; kind?: OperationKind } | { type: "transfers" };
+
+function specsFor(filter: HistoryFilter): SourceSpec[] {
+  if (filter === "all") return [{ type: "operations" }, { type: "transfers" }];
+  if (filter === "transfers") return [{ type: "transfers" }];
+  return (FILTER_KINDS[filter] ?? []).map((kind) => ({ type: "operations", kind }));
+}
+
+const errorText = (e: unknown) => {
+  const error = toAppError(e);
+  return error.code === "E_INTERNAL" ? "Something unexpected went wrong." : error.message;
 };
 
-export function LiveHistory() {
-  const { state, consumeShortcut, toast } = useApp();
-  const [entries, setEntries] = useState<OperationSummary[]>([]);
+async function fetchPage(spec: SourceSpec, cursor: string | undefined, query: string) {
+  if (spec.type === "operations") {
+    const page = await api.historyList({ limit: PAGE, ...(spec.kind ? { kind: spec.kind } : {}), ...(query ? { query } : {}), ...(cursor ? { cursor } : {}) });
+    const entries = page.items.map(operationEntry);
+    return { entries, rawTimes: entries.map((entry) => entry.at), nextCursor: page.nextCursor };
+  }
+  const page = await api.transfersList({ limit: PAGE, ...(cursor ? { cursor } : {}) });
+  const entries = page.items.filter((item) => FINAL_TRANSFER.includes(item.state)).map(transferEntry).filter((entry) => matchesQuery(entry, query));
+  return { entries, rawTimes: page.items.map((item) => Date.parse(item.startedAt) || 0), nextCursor: page.nextCursor };
+}
+
+/** Fetches the next page of whichever lists hold back the merged feed, until something new can be shown. */
+async function advance(current: FeedSource[], specs: SourceSpec[], query: string): Promise<FeedSource[]> {
+  let next = current;
+  const before = feedEntries(current).length;
+  for (let round = 0; round < 6; round++) {
+    const indexes = sourcesToAdvance(next);
+    if (!indexes.length) break;
+    const pages = await Promise.all(indexes.map((index) => fetchPage(specs[index], next[index].cursor, query)));
+    next = next.map((source, index) => indexes.includes(index) ? addPage(source, pages[indexes.indexOf(index)]) : source);
+    if (feedEntries(next).length > before || !feedHasMore(next)) break;
+  }
+  return next;
+}
+
+const binName = () => /Windows/i.test(navigator.userAgent) ? "Recycle Bin" : "Trash";
+
+function useDisplayPath() {
+  const { state } = useApp();
+  return useCallback((path: string) => {
+    if (state.pathMode === "full") return path;
+    const parts = path.split(/[\\/]/).filter(Boolean).slice(-2);
+    return state.pathMode === "friendly" ? parts.join(" › ") : `…/${parts.join("/")}`;
+  }, [state.pathMode]);
+}
+
+function LiveOperationDetail({ entry, revision, busy, onAskUndo }: { entry: HistoryEntryView; revision: number; busy: boolean; onAskUndo: (request: UndoRequest) => void }) {
+  const displayPath = useDisplayPath();
   const [detail, setDetail] = useState<OperationDetail | null>(null);
-  const [error, setError] = useState<AppError | null>(null);
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [nextCursor, setNextCursor] = useState<string>();
-  const [loading, setLoading] = useState(true);
-  const [refresh, setRefresh] = useState(0);
-  const [confirm, setConfirm] = useState<OperationSummary | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [operationId, setOperationId] = useState<string | null>(null);
-  const [progress, setProgress] = useState<OpProgress | null>(null);
-  const [result, setResult] = useState<OpCompleted | null>(null);
-  const handledShortcut = useRef(0);
-  const [kind, setKind] = useState<OperationKind | "">("");
-  const [status, setStatus] = useState<OperationStatus | "">("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [confirmItems, setConfirmItems] = useState<string[] | undefined>();
-  const [pruneDays, setPruneDays] = useState("90");
-  const [pruning, setPruning] = useState(false);
-  const filters = useMemo(() => ({
-    ...(kind ? { kind } : {}), ...(status ? { status } : {}),
-    ...(from ? { from: new Date(`${from}T00:00:00`).toISOString() } : {}),
-    ...(to ? { to: new Date(`${to}T23:59:59.999`).toISOString() } : {}),
-    ...(appliedQuery ? { query: appliedQuery } : {}),
-  }), [kind, status, from, to, appliedQuery]);
-  const loadThumbnail = useMemo(() => {
-    const operationId = detail?.summary.operationId;
-    return createThumbnailLoader((itemId) => operationId ? api.historyItemThumbnail({ operationId, itemId }) : Promise.resolve(null));
-  }, [detail?.summary.operationId]);
-  const cursor = cursors[cursors.length - 1];
+  const id = entry.id;
+  const load = useMemo(() => createThumbnailLoader((itemId) => api.historyItemThumbnail({ operationId: id, itemId })), [id]);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    api.historyList({ limit: 50, ...filters, ...(cursor ? { cursor } : {}) })
-      .then((page) => {
-        if (!active) return;
-        setEntries(page.items);
-        setNextCursor(page.nextCursor);
-      })
-      .catch((e: unknown) => { if (active) { setEntries([]); setNextCursor(undefined); setError(toAppError(e)); } })
-      .finally(() => { if (active) setLoading(false); });
+    setError(null);
+    api.operationDetail({ id, limit: 100 })
+      .then((value) => { if (active) { setDetail(value); setPicked(new Set()); } })
+      .catch((e: unknown) => { if (active) { setDetail(null); setError(errorText(e)); } });
     return () => { active = false; };
-  }, [cursor, refresh, filters]);
-  const filter = (apply: () => void) => { apply(); setCursors([undefined]); };
-  const filtered = !!(kind || status || from || to || appliedQuery);
+  }, [id, revision, attempt]);
 
+  const more = async () => {
+    if (!detail?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await api.operationDetail({ id, cursor: detail.nextCursor, limit: 100 });
+      setDetail((previous) => previous && previous.summary.operationId === id ? { ...previous, items: [...previous.items, ...page.items], nextCursor: page.nextCursor } : previous);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const summary = detail?.summary;
+  const items: DetailItem[] | null = detail ? detail.items.map((item, index) => ({
+    id: item.itemId ?? `item-${index}`,
+    name: item.name,
+    path: item.to ? `${displayPath(item.from)} → ${displayPath(item.to)}` : displayPath(item.from),
+    kind: inferFileKind(item.name),
+    folder: item.action === "trashFolder",
+    status: itemOutcome(item.action, item.outcome, binName(), item.error?.message),
+    selectable: !!summary?.undoable && !!item.itemId && item.outcome === "done",
+    thumbId: item.itemId && item.action !== "archive" ? item.itemId : undefined,
+  })) : null;
+
+  return (
+    <DetailPanel
+      summary={summary && (summary.succeeded || summary.failed || summary.skipped) ? <>
+        {summary.succeeded > 0 && <span>{summary.succeeded.toLocaleString()} done</span>}
+        {summary.skipped > 0 && <span>{summary.skipped.toLocaleString()} skipped</span>}
+        {summary.failed > 0 && <span className="history-status err">{summary.failed.toLocaleString()} failed</span>}
+      </> : undefined}
+      items={items} loading={!detail && !error} error={error}
+      onRetry={() => { if (detail) void more(); else setAttempt((value) => value + 1); }}
+      total={summary?.itemCount} hasMore={!!detail?.nextCursor} loadingMore={loadingMore} onMore={() => { void more(); }}
+      load={load} selected={picked} putBackDisabled={busy}
+      onSelect={(ids, on) => setPicked((previous) => { const next = new Set(previous); ids.forEach((itemId) => on ? next.add(itemId) : next.delete(itemId)); return next; })}
+      onPutBack={(itemIds) => onAskUndo({ entryKey: entry.key, title: entry.title, itemIds })}
+      emptyText={entry.undoable ? "No file details are kept for this entry." : "File details for this entry were cleared."}
+    />
+  );
+}
+
+function LiveTransferDetail({ entry, revision }: { entry: HistoryEntryView; revision: number }) {
+  const [items, setItems] = useState<TransferItem[] | null>(null);
+  const [cursor, setCursor] = useState<string>();
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const id = entry.id;
+  const load = useMemo(() => createThumbnailLoader((itemId) => api.transferItemThumbnail({ transferId: id, itemId })), [id]);
+
+  useEffect(() => {
+    let active = true;
+    setError(null);
+    api.transferItems({ transferId: id, limit: 100 })
+      .then((page) => { if (active) { setItems(page.items); setCursor(page.nextCursor); } })
+      .catch((e: unknown) => { if (active) { setItems(null); setError(errorText(e)); } });
+    return () => { active = false; };
+  }, [id, revision, attempt]);
+
+  const more = async () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await api.transferItems({ transferId: id, cursor, limit: 100 });
+      setItems((previous) => [...(previous ?? []), ...page.items]);
+      setCursor(page.nextCursor);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <DetailPanel
+      items={items?.map((item) => {
+        const folder = item.relPath.split("/").slice(0, -1).join(" › ");
+        return { id: item.itemId, name: item.name, path: folder || undefined, kind: inferFileKind(item.name), size: fmtBytes(item.sizeBytes), thumbId: item.itemId };
+      }) ?? null}
+      loading={!items && !error} error={error}
+      onRetry={() => { if (items) void more(); else setAttempt((value) => value + 1); }}
+      total={entry.itemCount} hasMore={!!cursor} loadingMore={loadingMore} onMore={() => { void more(); }} load={load}
+      emptyText="No file list was kept for this transfer."
+    />
+  );
+}
+
+export function LiveHistory() {
+  const { state, consumeShortcut, toast, go } = useApp();
+  const { retryTransfer, transferVersion } = useSharing();
+  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [sources, setSources] = useState<FeedSource[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [reload, setReload] = useState(0);
+  /** Bumped when files change through this page, so open details reload. */
+  const [detailRevision, setDetailRevision] = useState(0);
+  const [retention, setRetention] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<UndoRequest | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [undoing, setUndoing] = useState<{ entryKey: string; operationId: string; text: string } | null>(null);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [retryingKey, setRetryingKey] = useState<string | null>(null);
+  const [pruneDays, setPruneDays] = useState("90");
+  const [pruning, setPruning] = useState(false);
+  const generation = useRef(0);
+  const listKey = useRef("");
+  const stopTracking = useRef<(() => void) | null>(null);
+  const handledShortcut = useRef(0);
+  const specs = useMemo(() => specsFor(filter), [filter]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedQuery(query.trim()), query.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    let active = true;
+    api.settingsGet().then((settings) => {
+      if (!active) return;
+      setRetention(settings.historyRetentionDays);
+      if (settings.historyRetentionDays > 0) setPruneDays(String(settings.historyRetentionDays));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  // Load the first page of every list. A filter or search change shows the skeleton; a refresh keeps the rows on screen.
+  useEffect(() => {
+    const id = ++generation.current;
+    const key = `${filter}|${appliedQuery}`;
+    if (listKey.current !== key) { listKey.current = key; setSources(null); }
+    setError(null);
+    setMoreError(null);
+    advance(specs.map(emptySource), specs, appliedQuery)
+      .then((next) => { if (id === generation.current) setSources(next); })
+      .catch((e: unknown) => { if (id === generation.current) { setSources(null); setError(errorText(e)); } });
+  }, [specs, filter, appliedQuery, reload]);
+
+  // Keep the list current when something finishes elsewhere (a clean-up, a transfer).
+  const refreshSoon = useRef<number | undefined>(undefined);
+  const scheduleRefresh = useCallback(() => {
+    clearTimeout(refreshSoon.current);
+    refreshSoon.current = window.setTimeout(() => setReload((value) => value + 1), 700);
+  }, []);
+  useEffect(() => onBackendEvent((event) => { if (event.name === "op://completed") scheduleRefresh(); }), [scheduleRefresh]);
+  const firstVersion = useRef(transferVersion);
+  useEffect(() => { if (transferVersion !== firstVersion.current) scheduleRefresh(); }, [transferVersion, scheduleRefresh]);
+  useEffect(() => () => { clearTimeout(refreshSoon.current); stopTracking.current?.(); }, []);
+
+  const loadMore = async () => {
+    if (!sources || loadingMore) return;
+    const id = generation.current;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const next = await advance(sources, specs, appliedQuery);
+      if (id === generation.current) setSources(next);
+    } catch (e) {
+      if (id === generation.current) setMoreError(errorText(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // Ctrl/Cmd+Z: confirm undo of the latest undoable operation.
   useEffect(() => {
     const request = state.shortcutRequest;
     if (!request || request.action !== "undoLatest" || state.page !== "history" || request.id <= handledShortcut.current) return;
     handledShortcut.current = request.id;
     consumeShortcut(request.id);
     let active = true;
-    api.historyList({ limit: 50 }).then((page) => {
+    api.historyList({ limit: PAGE }).then((page) => {
       if (!active) return;
-      const latest = page.items.find((entry) => entry.undoable);
-      if (latest) { setConfirm(latest); setConfirmItems(undefined); }
-      else toast("There is no recent operation that can be undone.");
-    }).catch((e: unknown) => { if (active) setError(toAppError(e)); });
+      const latest = page.items.find((entry) => entry.undoable && entry.status !== "running");
+      if (latest) setConfirm({ entryKey: `op:${latest.operationId}`, title: latest.title });
+      else toast("There’s nothing recent to undo.");
+    }).catch((e: unknown) => { if (active) setNotice({ tone: "err", title: "Couldn’t check what to undo", text: errorText(e) }); });
     return () => { active = false; };
   }, [state.shortcutRequest, state.page, consumeShortcut, toast]);
 
-  const openDetail = async (id: string) => {
-    setError(null);
-    try {
-      const first = await api.operationDetail({ id, limit: 100 });
-      setDetail(first);
-      setPicked(new Set());
-    } catch (e) {
-      setError(toAppError(e));
-    }
-  };
-
-  const undo = async (entry: OperationSummary, itemIds?: string[]) => {
-    if (starting || operationId || !entry.undoable) return;
+  const startUndo = async (request: UndoRequest) => {
+    if (starting || undoing) return;
+    const id = request.entryKey.replace(/^op:/, "");
     setStarting(true);
-    setError(null);
-    setResult(null);
+    setNotice(null);
     try {
-      const started = await api.operationUndo({ id: entry.operationId, ...(itemIds?.length ? { itemIds } : {}) });
-      setOperationId(started.operationId);
+      const started = await api.operationUndo({ id, ...(request.itemIds?.length ? { itemIds: request.itemIds } : {}) });
       setConfirm(null);
+      setUndoing({ entryKey: request.entryKey, operationId: started.operationId, text: "Undoing…" });
       let stop = () => {};
       stop = track(started.operationId, (event) => {
-        if (event.name === "op://progress") setProgress(event.payload);
+        if (event.name === "op://progress") {
+          const { completed, total } = event.payload;
+          setUndoing((value) => value && { ...value, text: total ? `Putting back ${completed.toLocaleString()} of ${total.toLocaleString()}` : "Undoing…" });
+        }
         if (event.name === "op://completed") {
-          setResult(event.payload);
-          setOperationId(null);
-          setProgress(null);
-          setDetail(null);
-          setRefresh((value) => value + 1);
+          const result = event.payload;
+          const back = `${result.succeeded.toLocaleString()} ${result.succeeded === 1 ? "file" : "files"} put back`;
+          if (result.status === "completed" || result.status === "undone") toast(`Undone. ${back}.`);
+          else if (result.status === "cancelled") setNotice({ tone: "warn", title: "Undo stopped", text: `${back} before it stopped. ${result.detail}` });
+          else setNotice({
+            tone: result.status === "failed" ? "err" : "warn",
+            title: result.status === "failed" ? "Couldn’t undo" : "Partly undone",
+            text: [result.succeeded ? back : "", result.failed ? `${result.failed.toLocaleString()} couldn’t be put back` : "", result.detail].filter(Boolean).join(". "),
+          });
+          setUndoing(null);
+          stopTracking.current = null;
+          setReload((value) => value + 1);
+          setDetailRevision((value) => value + 1);
           queueMicrotask(() => stop());
         }
       });
+      stopTracking.current = stop;
     } catch (e) {
-      setError(toAppError(e));
+      const error = toAppError(e);
       setConfirm(null);
-      setRefresh((value) => value + 1);
+      setNotice({ tone: "err", title: error.code === "E_UNDO_UNAVAILABLE" ? "Can’t undo this any more" : "Couldn’t undo", text: errorText(e) });
+      setReload((value) => value + 1);
     } finally {
       setStarting(false);
     }
   };
 
-  const loadingMore = useRef(false);
-  const loadMoreDetail = async () => {
-    if (!detail?.nextCursor || loadingMore.current) return;
-    loadingMore.current = true;
-    const id = detail.summary.operationId;
+  const retry = async (entry: HistoryEntryView) => {
+    if (!entry.deviceId || retryingKey) return;
+    setRetryingKey(entry.key);
+    setNotice(null);
     try {
-      const page = await api.operationDetail({ id, cursor: detail.nextCursor, limit: 100 });
-      setDetail((previous) => previous?.summary.operationId === id ? { ...previous, items: [...previous.items, ...page.items], nextCursor: page.nextCursor } : previous);
+      await retryTransfer(entry.id, entry.deviceId);
+      go("send");
     } catch (e) {
-      setError(toAppError(e));
+      setNotice({ tone: "err", title: "Couldn’t send again", text: errorText(e) });
     } finally {
-      loadingMore.current = false;
+      setRetryingKey(null);
     }
   };
 
   const prune = async () => {
     const days = Math.round(Number(pruneDays));
-    if (!Number.isFinite(days) || days < 0 || pruning) return;
+    if (!Number.isFinite(days) || days < 1 || pruning) return;
     setPruning(true);
-    setError(null);
     try {
       const { pruned } = await api.historyPrune({ olderThanDays: days });
-      toast(pruned ? `Cleared file details from ${pruned} ${pruned === 1 ? "operation" : "operations"}.` : "Nothing to clear.");
-      setRefresh((value) => value + 1);
+      toast(pruned ? `Cleared undo details from ${pruned.toLocaleString()} ${pruned === 1 ? "entry" : "entries"}.` : "Nothing that old to clear.");
+      setReload((value) => value + 1);
+      setDetailRevision((value) => value + 1);
     } catch (e) {
-      setError(toAppError(e));
+      setNotice({ tone: "err", title: "Couldn’t clear old details", text: errorText(e) });
     } finally {
       setPruning(false);
     }
   };
 
-  const displayPath = (path: string) => {
-    if (state.pathMode === "full") return path;
-    const parts = path.split(/[\\/]/).filter(Boolean).slice(-2);
-    return state.pathMode === "friendly" ? parts.join(" › ") : `…/${parts.join("/")}`;
-  };
+  const entries = useMemo(() => sources ? feedEntries(sources) : null, [sources]);
+  const days = Math.round(Number(pruneDays));
 
   return (
-    <>
-      {error && <div className="op-banner err" role="alert"><XCircle size={16} aria-hidden="true" /><div className="op-banner-body"><b>{error.code === "E_UNDO_UNAVAILABLE" ? "Can’t undo this any more" : "Something went wrong"}</b><span>{error.code === "E_INTERNAL" ? "An unexpected error occurred." : error.message}</span></div><button className="op-dismiss" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} aria-hidden="true" /></button></div>}
-      {result && <div className={`op-banner ${result.status === "completed" ? "ok" : result.status === "failed" ? "err" : "warn"}`} role="status">
-        {result.status === "completed" ? <CheckCircle2 size={16} aria-hidden="true" /> : <AlertTriangle size={16} aria-hidden="true" />}
-        <div className="op-banner-body"><b>{result.status === "completed" ? "Undone" : result.status === "failed" ? "Undo failed" : "Partly undone"}{result.succeeded > 0 && <span className="op-count">{result.succeeded.toLocaleString()} put back</span>}{result.failed > 0 && <span className="op-count err">{result.failed} failed</span>}</b><span>{result.detail}</span></div></div>}
-      {operationId && <div className="op-progress" role="status"><div className="op-progress-head"><span className="spin" aria-hidden="true"></span><b>Putting files back…</b><span className="muted">{progress ? `${progress.completed.toLocaleString()}${progress.total !== undefined ? ` of ${progress.total.toLocaleString()}` : ""} files` : "Starting…"}</span><span className="flex-1"></span><button className="btn sm" onClick={() => { api.operationCancel({ operationId }).catch((e: unknown) => setError(toAppError(e))); }}>Cancel</button></div>
-        <div className={`op-bar${progress?.total ? "" : " indeterminate"}`}><i style={progress?.total ? { width: `${Math.min(100, (progress.completed / progress.total) * 100)}%` } : undefined} /></div></div>}
-      <div className="hist-filters" role="search">
-        <label className="org-search"><Search size={14} aria-hidden="true" />
-          <input type="search" aria-label="Search history" placeholder="Search activity…" value={query}
-            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") filter(() => setAppliedQuery(query.trim())); }}
-            onBlur={() => { if (query.trim() !== appliedQuery) filter(() => setAppliedQuery(query.trim())); }} />
-        </label>
-        <select aria-label="Filter by type" value={kind} onChange={(e) => filter(() => setKind(e.target.value as OperationKind | ""))}>
-          <option value="">All types</option>{(Object.keys(KIND_LABELS) as OperationKind[]).map((value) => <option key={value} value={value}>{KIND_LABELS[value]}</option>)}
-        </select>
-        <select aria-label="Filter by status" value={status} onChange={(e) => filter(() => setStatus(e.target.value as OperationStatus | ""))}>
-          <option value="">All statuses</option>{(Object.keys(STATUS_LABELS) as OperationStatus[]).map((value) => <option key={value} value={value}>{STATUS_LABELS[value]}</option>)}
-        </select>
-        <span className="hist-dates">
-          <input type="date" aria-label="From date" value={from} onChange={(e) => filter(() => setFrom(e.target.value))} />
-          <span className="muted">–</span>
-          <input type="date" aria-label="To date" value={to} onChange={(e) => filter(() => setTo(e.target.value))} />
-        </span>
-        {filtered && <button className="btn sm ghost" onClick={() => filter(() => { setKind(""); setStatus(""); setFrom(""); setTo(""); setQuery(""); setAppliedQuery(""); })}>Clear filters</button>}
-        <span className="flex-1"></span>
-        <details className="hist-cleanup"><summary>Trim history…</summary><div className="hist-cleanup-body">
-          <label className="small">Clear file details older than <input type="number" min={0} aria-label="Days" className="w-[64px]" value={pruneDays} onChange={(e) => setPruneDays(e.target.value)} /> days</label>
-          <button className="btn sm" disabled={pruning} onClick={() => { void prune(); }}>{pruning ? "Clearing…" : "Clear"}</button>
-          <p className="small muted">Activities stay listed but can’t be undone afterwards.</p>
-        </div></details>
-      </div>
-      {confirm && <div className="op-banner warn" role="alertdialog" aria-label="Confirm undo"><Undo2 size={16} aria-hidden="true" /><div className="op-banner-body"><b>{confirmItems?.length ? `Put back ${confirmItems.length} selected ${confirmItems.length === 1 ? "file" : "files"} from “${confirm.title}”?` : `Undo “${confirm.title}”?`}</b><span>Files are restored only where it’s still safe.</span></div>
-        <button className="btn sm" autoFocus onClick={() => setConfirm(null)}>Cancel</button><button className="btn sm pri" disabled={starting} onClick={() => { void undo(confirm, confirmItems); }}>{starting ? "Starting…" : "Confirm undo"}</button></div>}
-      {loading ? <div className="data-table-wrap"><table className="data-table"><tbody>{Array.from({ length: 5 }, (_, index) => <tr key={index} className="row-skeleton"><td><span /></td><td><span /></td><td><span /></td><td><span /></td></tr>)}</tbody></table></div>
-        : !error && !entries.length ? <div className="share-empty">
-          {filtered ? <><b>No matching activity</b><p>{from || to ? "Nothing happened in this date range with these filters." : "Try a different search or filter."}</p><button className="btn sm" onClick={() => filter(() => { setKind(""); setStatus(""); setFrom(""); setTo(""); setQuery(""); setAppliedQuery(""); })}>Clear filters</button></>
-            : <><b>No activity yet</b><p>Organising, removing duplicates and rules appear here, and you can undo them.</p></>}
-        </div> : (
-        <div className="data-table-wrap suggestions-fade" key={`${kind}|${status}|${from}|${to}|${appliedQuery}|${cursor ?? ""}`}>
-          <table className="data-table hist-table">
-            <thead><tr><th>Activity</th><th>Type</th><th className="num">Files</th><th>When</th><th>Status</th><th className="col-actions"><span className="sr">Actions</span></th></tr></thead>
-            <tbody>{entries.map((entry) => {
-              const Icon = KIND_ICONS[entry.kind];
-              return <tr key={entry.operationId}>
-                <td className="col-main"><b title={entry.title}>{entry.title}</b><span title={entry.detail}>{entry.detail}</span></td>
-                <td className="col-nowrap"><span className="hist-kind"><Icon size={13} aria-hidden="true" />{KIND_LABELS[entry.kind]}</span></td>
-                <td className="num">{entry.itemCount.toLocaleString()}{entry.failed > 0 && <span className="hist-failed" title={`${entry.failed} failed`}> · {entry.failed} failed</span>}</td>
-                <td className="col-nowrap muted" title={new Date(entry.startedAt).toLocaleString()}>{new Date(entry.startedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
-                <td><span className={`share-pill ${STATUS_TONES[entry.status]}`}>{STATUS_LABELS[entry.status]}</span></td>
-                <td className="col-actions"><div className="row-actions">
-                  {entry.undoable && <button className="btn sm" disabled={!!operationId || starting} onClick={() => { setConfirm(entry); setConfirmItems(undefined); }}>Undo</button>}
-                  <RowMenu label={`More actions for ${entry.title}`} items={[
-                    { label: "View files", icon: <ListTree size={13} aria-hidden="true" />, onSelect: () => { void openDetail(entry.operationId); } },
-                    ...(entry.undoable ? [{ label: "Undo…", icon: <Undo2 size={13} aria-hidden="true" />, onSelect: () => { setConfirm(entry); setConfirmItems(undefined); }, disabled: !!operationId || starting }] : []),
-                  ]} />
-                </div>{!entry.undoable && entry.undoUnavailableReason && <span className="hist-note" title={entry.undoUnavailableReason}>Can’t undo</span>}</td>
-              </tr>;
-            })}</tbody>
-          </table>
-        </div>
-      )}
-      <div className="row mt-2"><button className="btn sm" disabled={cursors.length === 1 || loading} onClick={() => setCursors((value) => value.slice(0, -1))}>Previous</button><span className="small muted">Page {cursors.length}</span><button className="btn sm" disabled={!nextCursor || loading} onClick={() => { if (nextCursor) setCursors((value) => [...value, nextCursor]); }}>Next</button></div>
-      {detail && <div className="card mt-2">
-        <div className="row"><b className="flex-1">{detail.summary.title}</b>
-          {detail.summary.undoable && picked.size > 0 && <button className="btn sm pri" disabled={!!operationId || starting} onClick={() => { setConfirm(detail.summary); setConfirmItems([...picked]); }}>Undo {picked.size} selected</button>}
-          <button className="btn sm" onClick={() => setDetail(null)}>Close</button></div>
-        {detail.summary.undoable && detail.items.some((item) => item.itemId && item.outcome === "done") && <p className="small muted">Tick files to put back only those.</p>}
-        {detail.items.length
-        ? <FileListView revision={detail.summary.operationId} load={loadThumbnail} items={detail.items.map((item, index) => {
-          const selectable = detail.summary.undoable && !!item.itemId && item.outcome === "done";
-          return {
-            file: { id: item.itemId ?? String(index), name: item.name, kind: inferFileKind(item.name), size: 0,
-              path: `${displayPath(item.from)}${item.to ? ` → ${displayPath(item.to)}` : ""}`,
-              thumbnailId: item.itemId && item.action !== "archive" ? item.itemId : undefined },
-            folder: item.action === "trashFolder",
-            sizeUnavailable: true,
-            ...(selectable ? {
-              selected: picked.has(item.itemId!), selectionDisabled: !!operationId || starting,
-              onSelect: (on: boolean) => setPicked((previous) => { const next = new Set(previous); if (on) next.add(item.itemId!); else next.delete(item.itemId!); return next; }),
-            } : {}),
-            description: <>{item.action} · {item.outcome === "undone" ? "put back" : item.outcome}{item.error && <div className="small text-err">{item.error.message} ({item.error.code})</div>}</>,
-          };
-        })} /> : <p className="small muted">No file details.</p>}
-        {detail.nextCursor && <button className="btn sm mt-2" onClick={() => { void loadMoreDetail(); }}>Show more ({detail.items.length.toLocaleString()} of {detail.summary.itemCount.toLocaleString()})</button>}
-        {!detail.summary.undoable && detail.summary.undoUnavailableReason && <p className="small muted">{detail.summary.undoUnavailableReason}</p>}
-      </div>}
-    </>
+    <HistoryView
+      retention={retentionLine(retention)}
+      entries={entries}
+      error={error ?? moreError}
+      onRetry={() => setReload((value) => value + 1)}
+      filter={filter} filters={FILTERS} onFilter={setFilter}
+      query={query} onQuery={setQuery}
+      hasMore={!!sources && feedHasMore(sources)} loadingMore={loadingMore} onLoadMore={() => { void loadMore(); }}
+      undoing={undoing && {
+        entryKey: undoing.entryKey, text: undoing.text,
+        onCancel: () => { api.operationCancel({ operationId: undoing.operationId }).catch((e: unknown) => setNotice({ tone: "err", title: "Couldn’t stop the undo", text: errorText(e) })); },
+      }}
+      confirm={confirm} confirmStarting={starting}
+      onAskUndo={setConfirm} onCancelUndo={() => setConfirm(null)} onConfirmUndo={(request) => { void startUndo(request); }}
+      onRetryTransfer={(entry) => { void retry(entry); }} retryingKey={retryingKey}
+      renderDetail={(entry) => entry.source === "operation"
+        ? <LiveOperationDetail key={entry.key} entry={entry} revision={detailRevision} busy={!!undoing || starting} onAskUndo={setConfirm} />
+        : <LiveTransferDetail key={entry.key} entry={entry} revision={detailRevision} />}
+      notice={notice && <Notice notice={notice} onDismiss={() => setNotice(null)} />}
+      footer={
+        <details className="history-foot">
+          <summary>Clear old undo details<ChevronDown size={13} aria-hidden="true" /></summary>
+          <div className="history-foot-body">
+            <label>Older than
+              <input type="number" min={1} inputMode="numeric" aria-label="Days" value={pruneDays} onChange={(e) => setPruneDays(e.target.value)} />
+              days</label>
+            <button type="button" className="btn sm" disabled={pruning || !Number.isFinite(days) || days < 1} onClick={() => { void prune(); }}>
+              {pruning ? "Clearing…" : "Clear"}
+            </button>
+          </div>
+          <p>Entries stay listed, but you can no longer undo them or see their files.</p>
+        </details>
+      }
+    />
   );
 }
