@@ -297,6 +297,7 @@ function Settings() {
           <SettingRow title="Choose a folder to scan"><Keys keys={[mod, "O"]} /></SettingRow>
           <SettingRow title="Search files"><Keys keys={[mod, "F"]} /></SettingRow>
           <SettingRow title="Undo the latest change"><Keys keys={[mod, "Z"]} /></SettingRow>
+          <SettingRow title="Clean up or remove the selection" hint="Always asks before anything is removed."><Keys keys={[mod, "Delete"]} /></SettingRow>
           <SettingRow title="Close a dialog"><Keys keys={["Esc"]} /></SettingRow>
           <SettingRow title="Move between items"><Keys keys={["Tab", "↑", "↓"]} /></SettingRow>
         </SettingsGroup>
