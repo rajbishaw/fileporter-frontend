@@ -28,7 +28,7 @@ export function computerAccessSupported(ping?: PingResponse | null): boolean {
 const OS_NAMES: Record<string, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
 
 type LocationKey = "home" | "desktop" | "documents" | "downloads" | "pictures" | "videos" | "music";
-interface StandardLocation { key: LocationKey; label: string; path: string | null }
+export interface StandardLocation { key: LocationKey; label: string; path: string | null }
 type Coverage = { state: "granted"; folder: GrantedFolder } | { state: "covered"; folder: GrantedFolder } | { state: "unavailable"; folder: GrantedFolder } | { state: "missing" };
 
 const LOCATION_LOOKUPS: [LocationKey, string, () => Promise<string>][] = [
@@ -58,7 +58,8 @@ async function standardLocations(): Promise<StandardLocation[]> {
   }));
 }
 
-function coverage(location: StandardLocation, folders: GrantedFolder[]): Coverage {
+/** Whether a standard location is authorised itself, covered by an authorised parent, unavailable or missing. */
+export function coverage(location: StandardLocation, folders: GrantedFolder[]): Coverage {
   if (!location.path) return { state: "missing" };
   const exact = folders.find((folder) => samePath(folder.path, location.path!));
   if (exact) return exact.available ? { state: "granted", folder: exact } : { state: "unavailable", folder: exact };
@@ -216,7 +217,7 @@ export function ComputerAccessSection({ access }: { access: ComputerAccess }) {
     setMismatch(null);
     const before = new Set(s.folders.map((folder) => folder.id));
     // The picker can't be opened at a given folder (handoff B-14), so its message names the folder to pick.
-    const title = mode === "home" ? `To give FilePorter access to all your files, click ${home?.path ? `“${home.path.split(/[\\/]/).filter(Boolean).pop()}” under Locations` : "your home folder"}, then click Open` : "Choose a folder for FilePorter to work with";
+    const title = mode === "home" ? homePickerTitle(home?.path) : "Choose a folder for FilePorter to work with";
     const { folder, error } = await access.grant(title);
     setBusy(null);
     if (error) return;
@@ -279,6 +280,11 @@ export function ComputerAccessSection({ access }: { access: ComputerAccess }) {
     {access.error && <ErrorNote error={access.error} onDismiss={() => access.setError(null)} />}
     {access.run && <IndexProgress run={access.run} onCancel={() => { void access.cancelIndex(); }} />}
   </section>;
+}
+
+/** The native picker can't be opened at a given folder (handoff B-14), so its title names the folder to pick. */
+export function homePickerTitle(homePath?: string | null) {
+  return `To give FilePorter access to all your files, click ${homePath ? `“${homePath.split(/[\\/]/).filter(Boolean).pop()}” under Locations` : "your home folder"}, then click Open`;
 }
 
 function osLabel(ping?: PingResponse | null) {

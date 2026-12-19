@@ -1,0 +1,176 @@
+/* Settings: an in-page section list, calm rows, theme previews and a slim save bar.
+   Every selector is scoped to .settings-page (or the unsaved-changes dialog) and uses theme variables only. */
+
+.settings-page{
+  --st-bar-reach:66px;
+  display:flex;flex-direction:column;
+  width:100%;max-width:880px;
+  /* Reach into the content area's bottom padding so the save bar can rest near the window edge. */
+  min-height:calc(100% + var(--st-bar-reach));
+  margin:0 auto calc(-1 * var(--st-bar-reach));
+  color:var(--ink);
+  /* Paint the whole content area (clipped by its scroll box) in the previewed theme, not just the page column. */
+  box-shadow:0 0 0 100vmax var(--win);
+}
+.settings-page .st-head{padding:0 0 22px}
+.settings-page .st-head h1{margin:0;font-size:21px;font-weight:650;letter-spacing:-.015em;line-height:1.25}
+.settings-page .st-head p{margin:5px 0 0;max-width:68ch;color:var(--ink2);font-size:13px;line-height:1.5}
+
+.settings-page .st-layout{display:grid;grid-template-columns:184px minmax(0,1fr);gap:36px;align-items:start}
+
+/* Section list */
+.settings-page .st-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:2px}
+.settings-page .st-nav button{display:flex;align-items:center;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink2);font-size:13px;text-align:left;white-space:nowrap;transition:background-color .12s ease,color .12s ease}
+.settings-page .st-nav button:hover{background:var(--row-hover);color:var(--ink)}
+.settings-page .st-nav button[aria-current="true"]{background:var(--surf3);color:var(--ink);font-weight:500}
+
+/* Panel and groups */
+.settings-page .st-panel{min-width:0;padding-bottom:8px}
+.settings-page .st-fade{animation:st-fade .16s ease-out}
+.settings-page .st-group+.st-group,.settings-page .st-group+.st-more,.settings-page .st-more+.st-group{margin-top:30px}
+.settings-page .st-group>h3{margin:0;font-size:12.5px;font-weight:600;line-height:1.4;color:var(--ink2)}
+.settings-page .st-group-hint{margin:2px 0 0;color:var(--ink3);font-size:12px;line-height:1.45}
+.settings-page .st-rows{border-top:1px solid var(--row-line);margin-top:8px}
+.settings-page .st-group>h3+.st-rows,.settings-page .st-group-hint+.st-rows{margin-top:8px}
+
+/* Rows: title and one hint on the left, the control on the right. */
+.settings-page .st-row{display:flex;align-items:center;gap:20px;min-height:50px;padding:12px 0;border-bottom:1px solid var(--row-line)}
+.settings-page .st-row:last-child{border-bottom:0}
+.settings-page .st-row-text{flex:1;min-width:0}
+.settings-page .st-row-title{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.settings-page label.st-row-title{cursor:pointer}
+.settings-page .st-row-title svg{flex:none;color:var(--ink3)}
+.settings-page .st-row-hint{display:block;margin-top:2px;color:var(--ink3);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.settings-page .st-row-hint.path{font-family:var(--mono);font-size:11.5px}
+.settings-page .st-row-ctl{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:62%;min-width:0}
+.settings-page .st-row-ctl.has-error{flex-direction:column;align-items:flex-end;gap:6px}
+.settings-page .st-row.stack{flex-direction:column;align-items:stretch;gap:8px}
+.settings-page .st-row.stack .st-row-ctl{max-width:none;flex-direction:column;align-items:stretch}
+.settings-page .st-field-error{display:flex;align-items:center;gap:6px;margin:0;color:var(--err);font-size:12px;line-height:1.4}
+.settings-page .st-inline{display:flex;align-items:center;gap:8px}
+.settings-page .st-unit{color:var(--ink3);font-size:12.5px}
+.settings-page .st-value{color:var(--ink);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.settings-page .st-value.quiet{color:var(--ink2);font-weight:400;font-size:13px}
+
+/* Form controls */
+.settings-page :is(.st-input,.st-select){height:32px;min-width:0;max-width:100%;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--surf2);color:var(--ink);font:inherit;font-size:13px}
+.settings-page .st-select{padding-right:6px;cursor:pointer}
+.settings-page .st-input{width:250px}
+.settings-page .st-input.num{width:88px;text-align:right;font-variant-numeric:tabular-nums}
+.settings-page .st-input.wide{width:min(320px,100%)}
+.settings-page .st-textarea{width:100%;min-height:78px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--surf2);color:var(--ink);font:12.5px/1.55 var(--mono);resize:vertical}
+.settings-page :is(.st-input,.st-select,.st-textarea)::placeholder{color:var(--ink3)}
+.settings-page :is(.st-input,.st-select,.st-textarea):hover:not(:disabled){border-color:var(--control)}
+.settings-page :is(.st-input,.st-select,.st-textarea):focus{border-color:var(--focus);outline:none;box-shadow:0 0 0 3px var(--ring)}
+.settings-page :is(.st-input,.st-select,.st-textarea)[aria-invalid="true"]{border-color:var(--err)}
+.settings-page :is(.st-input,.st-select,.st-textarea):disabled{opacity:.55;cursor:not-allowed}
+
+.settings-page .st-btn{min-height:30px;padding:0 12px;font-size:12.5px}
+.settings-page .st-btn svg{flex:none}
+.settings-page .btn:focus-visible,.settings-page .st-nav button:focus-visible,.settings-page .st-seg button:focus-visible,.settings-page .st-more>summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Switch */
+.settings-page .st-switch{position:relative;flex:none;width:40px;height:24px;padding:0;border:0;border-radius:12px;background:var(--control);transition:background-color .15s ease}
+.settings-page .st-switch>span{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--knob);transition:transform .15s ease,background-color .15s ease}
+.settings-page .st-switch[aria-checked="true"]{background:var(--toggle-on)}
+.settings-page .st-switch[aria-checked="true"]>span{transform:translateX(16px);background:var(--knob-on)}
+.settings-page .st-switch:disabled{opacity:.45;cursor:not-allowed}
+.settings-page .st-switch:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Segmented choice */
+.settings-page .st-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--sunken)}
+.settings-page .st-seg button{min-height:26px;padding:0 12px;border:0;border-radius:7px;background:none;color:var(--ink2);font-size:12.5px}
+.settings-page .st-seg button:hover{color:var(--ink)}
+.settings-page .st-seg button[aria-pressed="true"]{background:var(--surf3);color:var(--ink)}
+
+/* Status text */
+.settings-page .st-status{display:inline-flex;align-items:center;gap:5px;color:var(--ink2);font-size:12.5px;white-space:nowrap}
+.settings-page .st-status.ok{color:var(--ok)}
+.settings-page .st-status.warn{color:var(--warn)}
+.settings-page .st-status.err{color:var(--err)}
+.settings-page .st-status.mute{color:var(--ink3)}
+
+/* A single quiet explanation line */
+.settings-page .st-note{display:flex;align-items:flex-start;gap:10px;margin:0 0 18px;padding:11px 14px;border-radius:10px;background:var(--surf);color:var(--ink2);font-size:12.5px;line-height:1.5}
+.settings-page .st-note svg{flex:none;margin-top:2px;color:var(--ink3)}
+.settings-page .st-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.settings-page .st-actions+.st-group{margin-top:30px}
+
+/* Banners in the panel */
+.settings-page .st-banners .banner{align-items:center;margin-bottom:16px}
+.settings-page .st-banners .banner .btn{margin-left:auto}
+
+/* Collapsed advanced options */
+.settings-page .st-more{border-top:1px solid var(--row-line)}
+.settings-page .st-more>summary{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink2);font-size:13px;font-weight:500;cursor:pointer;list-style:none;border-radius:6px}
+.settings-page .st-more>summary::-webkit-details-marker{display:none}
+.settings-page .st-more>summary:hover{color:var(--ink)}
+.settings-page .st-more>summary svg{transition:transform .15s ease}
+.settings-page .st-more[open]>summary svg{transform:rotate(90deg)}
+.settings-page .st-more>.st-more-body{padding:0 0 6px}
+.settings-page .st-more .st-group-hint{margin:0 0 4px}
+
+/* Keyboard shortcuts */
+.settings-page .st-keys{display:inline-flex;align-items:center;gap:4px}
+.settings-page .st-keys .kbd{min-width:22px;text-align:center;line-height:20px}
+
+/* Theme previews: each card is painted in its own theme's colours. */
+.settings-page .st-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px;padding:10px 0 6px}
+.settings-page .st-theme{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px 10px 11px;border:1px solid color-mix(in srgb,var(--tink) 13%,transparent);border-radius:10px;background:var(--tbg);color:var(--tink);font:inherit;text-align:left;transition:border-color .12s ease,box-shadow .12s ease}
+.settings-page .st-theme:hover:not(:disabled){border-color:color-mix(in srgb,var(--tink) 28%,transparent)}
+.settings-page .st-theme[aria-checked="true"]{border-color:var(--tacc);box-shadow:0 0 0 1px var(--tacc)}
+.settings-page .st-theme:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.settings-page .st-theme:disabled{opacity:.6;cursor:not-allowed}
+.settings-page .st-theme .sw{display:flex;gap:4px}
+.settings-page .st-theme .sw i{flex:1;height:16px;border-radius:4px}
+.settings-page .st-theme b{display:flex;align-items:center;gap:6px;min-width:0;color:var(--tink);font-size:13px;font-weight:500;line-height:1.35}
+.settings-page .st-theme b svg{flex:none;color:var(--tacc)}
+.settings-page .st-theme small{color:var(--tmut);font-size:11.5px;line-height:1.4}
+
+/* Loading */
+.settings-page .st-skeleton{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--row-line);margin-top:28px}
+.settings-page .st-skeleton>div{display:flex;align-items:center;gap:20px;height:58px;border-bottom:1px solid var(--row-line)}
+.settings-page .st-skeleton i{display:block;height:10px;border-radius:5px;background:var(--surf2);animation:st-pulse 1.4s ease-in-out infinite}
+.settings-page .st-skeleton i:first-child{width:38%}
+.settings-page .st-skeleton i:last-child{width:120px;height:28px;margin-left:auto;border-radius:8px}
+
+/* Save bar: slim, bottom of the window, only while there are unsaved changes. */
+.settings-page .st-savebar-slot{position:sticky;bottom:calc(-1 * var(--st-bar-reach));z-index:5;display:flex;justify-content:center;margin-top:auto;padding-top:28px;pointer-events:none}
+.settings-page .st-savebar{display:flex;align-items:center;gap:8px;width:min(620px,100%);min-height:48px;padding:7px 8px 7px 16px;border:1px solid var(--line2);border-radius:12px;background:var(--surf);box-shadow:0 12px 32px rgba(0,0,0,.42);font-size:13px;pointer-events:auto;animation:st-rise .18s ease-out}
+.settings-page .st-savebar .st-savebar-text{display:flex;align-items:center;gap:8px;flex:1;min-width:0;color:var(--ink)}
+.settings-page .st-savebar .st-savebar-text i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.settings-page .st-savebar .st-savebar-text small{color:var(--err);font-size:12px}
+.settings-page .st-savebar .btn{min-height:32px}
+
+@keyframes st-fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes st-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes st-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+@container content (max-width:720px){
+  .settings-page .st-layout{grid-template-columns:minmax(0,1fr);gap:18px}
+  .settings-page .st-nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .settings-page .st-row{flex-wrap:wrap;gap:10px 20px}
+  .settings-page .st-row-ctl{max-width:100%}
+}
+@container content (max-width:520px){
+  .settings-page .st-row-ctl{flex:1 1 100%;justify-content:flex-start}
+  .settings-page .st-row-ctl.has-error{align-items:flex-start}
+  .settings-page .st-input{width:100%}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .settings-page .st-fade,.settings-page .st-savebar,.settings-page .st-skeleton i{animation:none}
+  .settings-page :is(.st-nav button,.st-switch,.st-switch>span,.st-theme,.st-more>summary svg){transition:none}
+}
+
+/* Unsaved-changes dialog (rendered by the app shell, outside the page). */
+.unsaved-dialog.st-dialog{width:min(440px,calc(100vw - 32px));padding:22px 22px 18px}
+.unsaved-dialog.st-dialog h2{margin:0;font-size:16px;font-weight:600}
+.unsaved-dialog.st-dialog p{margin:8px 0 0;color:var(--ink2);font-size:13px;line-height:1.5}
+.unsaved-dialog.st-dialog .banner{margin:14px 0 0}
+.unsaved-dialog.st-dialog .unsaved-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:20px}
+.unsaved-dialog.st-dialog .unsaved-actions .btn{min-height:32px}
+.unsaved-dialog.st-dialog .unsaved-actions .st-dialog-first{margin-right:auto}
+.unsaved-dialog.st-dialog .btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.unsaved-dialog.st-dialog[open]{animation:st-rise .16s ease-out}
+@media (prefers-reduced-motion:reduce){.unsaved-dialog.st-dialog[open]{animation:none}}
