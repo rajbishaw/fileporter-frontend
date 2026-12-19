@@ -7,6 +7,7 @@ import { StartupList, logIn } from "../components/apps/StartupList";
 import { setAppsState, useAppsState, type AppsSort, type AppsState, type AppsView } from "../components/apps/store";
 import { SAMPLE_STARTUP, sampleApps, type SampleApp } from "../data/apps";
 import { binName, fmt, sum } from "../lib/format";
+import { useRemoveShortcut } from "../lib/removeShortcut";
 import { useApp } from "../state/AppContext";
 import type { PageDef } from "../types";
 import "../styles/apps.css";
@@ -46,6 +47,7 @@ function AppsBody() {
   const apps = useMemo(() => sampleApps(plat), [plat]);
   const [confirming, setConfirming] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  useRemoveShortcut(() => { if (s.view === "uninstall" && s.sel.length) setConfirming(true); });
   const bin = binName(plat);
 
   const installed = apps.filter((a) => !s.gone[a.id]);

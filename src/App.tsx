@@ -17,6 +17,7 @@ import { FutureChip } from "./components/ui";
 import { WindowChrome } from "./components/WindowChrome";
 import { SAMPLE_DUPLICATES, SAMPLE_RULES, SHOW_FUTURE } from "./config";
 import { applyTheme } from "./data/themes";
+import { requestRemoveSelected } from "./lib/removeShortcut";
 import { saveViewMode } from "./lib/viewMode";
 import { PAGES } from "./pages";
 import { LiveOverview } from "./pages/LiveOverview";
@@ -196,6 +197,9 @@ function Shell() {
       } else if (key === "z") {
         e.preventDefault();
         requestShortcut("undoLatest");
+      } else if ((key === "backspace" || key === "delete") && !modal && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        requestRemoveSelected();
       }
     };
     document.addEventListener("keydown", onKey);
