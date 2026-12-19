@@ -46,7 +46,7 @@ const ENUM = ([sel, describeSrc, visibleSrc]) => {
     if (!visible(el)) continue;
     const { label, tag } = describe(el);
     const key = `${tag}|${label}`; const n = (seen.get(key) ?? 0) + 1; seen.set(key, n);
-    out.push({ tag, label, occurrence: n, shell: !!el.closest("aside, .side, .sidebar"), disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
+    out.push({ tag, label, occurrence: n, shell: !!el.closest("aside, .topnav"), disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
       options: el.tagName === "SELECT" ? [...el.options].map((o) => ({ value: o.value, text: o.text.trim(), disabled: o.disabled })) : undefined });
   }
   return out;
@@ -150,7 +150,7 @@ for (const v of VARIANTS) {
   await s.context.close();
   const tasks = [];
   for (const c of controls) {
-    if (c.shell && v.id !== "overview") continue; // the sidebar is tested once, on Overview
+    if (c.shell && v.id !== "overview") continue; // the top nav is tested once, on Overview
     if (c.tag.startsWith("select") && c.options?.length) c.options.slice(0, 10).forEach((o, i) => tasks.push([c, { ...o, i }]));
     else tasks.push([c, null]);
   }

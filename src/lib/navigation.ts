@@ -40,7 +40,7 @@ export function normalizeScanFilter(filter: ScanFilter | null): ScanFilter | nul
 export const ORGANIZE_TABS: readonly [PageKey, string][] = [["scan", "Scan"]];
 export const isOrganizePage = (page: PageKey) => page === "scan" || page === "categories" || page === "duplicates";
 
-// The Scan tab's filter, so returning to Scan from Plan, Duplicates or the sidebar restores it.
+// The Scan tab's filter, so returning to Scan from Plan, Duplicates or the top nav restores it.
 let lastScanFilter: ScanFilter | null = null;
 export const rememberScanFilter = (filter: ScanFilter | null) => { lastScanFilter = filter; };
 export const rememberedScanFilter = () => lastScanFilter;
@@ -54,7 +54,7 @@ export const FOCUS_LABELS: Record<OrganizeFocus, string> = {
   organise: "Files to organise",
 };
 
-const PAGES: readonly PageKey[] = ["overview", "scan", "categories", "duplicates", "rules", "history", "devices", "send", "transfers", "storage", "ai", "search", "qr", "settings"];
+const PAGES: readonly PageKey[] = ["overview", "review", "apps", "scan", "categories", "duplicates", "rules", "history", "devices", "send", "transfers", "storage", "ai", "search", "qr", "settings"];
 const FOCI: readonly OrganizeFocus[] = ["large", "duplicates", "organise"];
 const KINDS: readonly FileKind[] = ["document", "image", "video", "audio", "archive", "code", "other"];
 const SORTS: readonly FileSortKey[] = ["name", "kind", "size", "modified", "location", "largest"];

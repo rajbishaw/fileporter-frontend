@@ -11,7 +11,6 @@ import { INITIAL_DEVICES, INITIAL_HISTORY, INITIAL_RULES, INITIAL_TRANSFERS } fr
 import { loadTheme, type ThemeId } from "../data/themes";
 import { formatPath } from "../lib/format";
 import { loadPreviewSettings } from "../lib/settingsPrefs";
-import { loadSidebar, type SidebarPrefs } from "../lib/sidebarPrefs";
 import { loadViewMode, type ViewMode } from "../lib/viewMode";
 import type { ScopeWorkspace, WorkspaceScope } from "./scopeTypes";
 import { locationSearch, normalizeScanFilter, parseLocation, sameScanFilter, type ScanFilter } from "../lib/navigation";
@@ -71,7 +70,6 @@ export interface AppState {
   pathMode: PathMode;
   theme: ThemeId;
   mode: ViewMode;
-  sidebar: SidebarPrefs;
   showSpec: boolean;
   scan: { state: ScanState; folder: string | null; pct: number };
   files: FileItem[];
@@ -125,7 +123,6 @@ const initialState: AppState = {
   pathMode: initialPathMode(),
   theme: loadTheme(),
   mode: loadViewMode(),
-  sidebar: loadSidebar(),
   showSpec: true,
   scan: { state: "idle", folder: null, pct: 0 },
   files: [],

@@ -100,8 +100,8 @@ await check("BUG-08", "Large = 0 here points to locations that have large files"
   return "hint shown";
 }));
 
-await check("BUG-09", "Sidebar Clean up has no raw file-count badge", () => use("/?page=overview", {}, async (page) => {
-  const badge = await page.locator("button.nav", { hasText: "Clean up" }).locator(".cnt").count();
+await check("BUG-09", "Top nav Clean tab has no raw file-count badge", () => use("/?page=overview", {}, async (page) => {
+  const badge = await page.locator("button.topnav-tab", { hasText: "Clean" }).locator(".topnav-badge").count();
   expect(badge === 0, "badge still shown");
 }));
 
@@ -156,7 +156,7 @@ await check("BUG-16", "Prototype labels say Clean up, not “Scan & Organize”"
 });
 
 // Regressions
-const PAGES = ["overview", "scan", "rules", "history", "devices", "transfers", "settings", "storage", "ai", "search", "qr"];
+const PAGES = ["overview", "review", "apps", "scan", "rules", "history", "devices", "transfers", "settings", "storage", "ai", "search", "qr"];
 await check("REG-01", "Every page loads without runtime or console errors", async () => {
   const bad = [];
   for (const p of PAGES) await use(`/?page=${p}`, {}, async (page, errors) => { await page.waitForTimeout(400); if (errors.length) bad.push(`${p}: ${errors[0]}`); });
@@ -164,14 +164,16 @@ await check("REG-01", "Every page loads without runtime or console errors", asyn
   return `${PAGES.length} pages clean`;
 });
 
-await check("REG-02", "Every sidebar link navigates", () => use("/?page=overview", {}, async (page) => {
-  const labels = ["Clean up", "Folder Rules", "History & Undo", "Nearby Devices", "Transfers", "Settings", "Overview"];
-  for (const label of labels) {
-    await page.locator("button.nav", { hasText: label }).first().click();
+await check("REG-02", "Every top-nav tab navigates", () => use("/?page=overview", {}, async (page) => {
+  for (const label of ["Apps", "Organize", "Transfer", "History", "Clean"]) {
+    await page.locator("button.topnav-tab", { hasText: label }).first().click();
     await page.waitForTimeout(500);
-    const current = await page.locator('button.nav[aria-current="page"]').innerText();
+    const current = await page.locator('button.topnav-tab[aria-current="page"]').innerText();
     expect(current.includes(label), `${label} → ${current}`);
   }
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(500);
+  expect(await page.locator('button.topnav-icon[aria-current="page"]').count() === 1, "Settings not current");
 }));
 
 await check("REG-03", "Transfers tabs switch and Send starts the 6-step flow", () => use("/?page=transfers", {}, async (page) => {

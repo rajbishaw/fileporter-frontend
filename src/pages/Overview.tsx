@@ -1,3 +1,4 @@
+import { HeroCanvas } from "../components/hero/HeroCanvas";
 import { FutureChip, StatusChip } from "../components/ui";
 import { DashboardCard } from "../components/DashboardCard";
 import { SHOW_FUTURE } from "../config";
@@ -13,6 +14,7 @@ function Overview() {
 
   return (
     <>
+      <div className="hero-vis"><HeroCanvas scene="clean" aria-label="FilePorter clean-up" /></div>
       <div className="dashboard-grid">
         <DashboardCard title="Files scanned" value={files.length || "—"}
           description={files.length ? `Last scan: ${state.scan.folder}` : "No folder scanned yet"}

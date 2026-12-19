@@ -6,6 +6,8 @@ export type FileType = "doc" | "img" | "vid" | "aud" | "zip" | "code" | "other";
 
 export type PageKey =
   | "overview"
+  | "review"
+  | "apps"
   | "scan"
   | "categories"
   | "duplicates"
@@ -119,6 +121,8 @@ export interface PageDef {
   title: string;
   sub: string;
   future?: boolean;
+  /** The page renders its own h1, so the shell skips its title header. */
+  ownHeading?: boolean;
   spec: PageSpec;
   /** Optional header slot, used for the "Preview state" switcher. */
   Head?: ComponentType;

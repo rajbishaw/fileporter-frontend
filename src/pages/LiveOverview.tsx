@@ -1,3 +1,4 @@
+import { HeroCanvas } from "../components/hero/HeroCanvas";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Copy, FileStack, FolderInput, HardDrive, RefreshCw, Send, Sparkles, type LucideIcon } from "lucide-react";
 import type { AppError } from "@bindings/AppError";
@@ -170,6 +171,7 @@ export function LiveOverview() {
 
   return (
     <div className={intro ? "ovz intro" : "ovz"}>
+      <div className="hero-vis"><HeroCanvas scene="clean" aria-label="FilePorter clean-up" /></div>
       <header className="ovz-hello">
         <span className="ovz-hello-meta">
           <span className={`ov-dot ${ping ? "ok live" : "warn"}`} aria-hidden="true" />{ping ? "Connected" : state.backendError ?? "Connecting…"}

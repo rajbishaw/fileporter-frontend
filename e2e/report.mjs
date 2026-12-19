@@ -48,7 +48,7 @@ for (const p of pages) {
   p.counts = counts;
   const bugs = findings.bugs.filter((b) => b.pageId === p.variant.id);
   const rows = p.results.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${r.shot ? `<img class="thumb" src="shots/${esc(r.shot)}" alt="" loading="lazy">` : ""}</td>
-    <td><b>${esc(r.label || "(no accessible name)")}</b>${r.option !== undefined ? `<br><span class="muted">option:</span> ${esc(r.option)}` : ""}<br><code>${esc(r.tag)}</code>${r.shell ? ' <span class="b mute">sidebar</span>' : ""}</td>
+    <td><b>${esc(r.label || "(no accessible name)")}</b>${r.option !== undefined ? `<br><span class="muted">option:</span> ${esc(r.option)}` : ""}<br><code>${esc(r.tag)}</code>${r.shell ? ' <span class="b mute">top nav</span>' : ""}</td>
     <td>${badge(r.outcome)}${r.nav ? `<br><span class="muted">${esc(r.nav)}</span>` : ""}${r.ctxChange ? `<br><span class="muted">view: ${esc(r.ctxChange)}</span>` : ""}${r.toast ? `<br><span class="muted">toast: ${esc(r.toast)}</span>` : ""}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ""}</td>
     <td class="mono">${(r.calls ?? []).map((c) => `${esc(c.cmd)}${c.error ? ` <span style="color:var(--err)">✕ ${esc(c.error)}</span>` : ""}`).join("<br>")}</td>
     <td class="mono" style="color:var(--err)">${(r.errors ?? []).map(esc).join("<br>")}${r.afterShot ? `<br><a href="shots/${esc(r.afterShot)}">after screenshot</a>` : ""}</td></tr>`).join("");

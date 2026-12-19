@@ -8,19 +8,20 @@ import { ScopeGate } from "./components/ScopeGate";
 import { startKnownScans } from "./backend/knownScans";
 import { ModalHost } from "./components/ModalHost";
 import { PageHeader, SpecPanel } from "./components/PageChrome";
-import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
 import { TopBar } from "./components/TopBar";
+import { TopNav } from "./components/TopNav";
 import { UnsavedSettingsDialog } from "./components/UnsavedSettingsDialog";
 import { SharingOverlays } from "./components/SharingOverlays";
 import { FutureChip } from "./components/ui";
 import { WindowChrome } from "./components/WindowChrome";
 import { SAMPLE_DUPLICATES, SAMPLE_RULES, SHOW_FUTURE } from "./config";
 import { applyTheme } from "./data/themes";
-import { saveSidebar } from "./lib/sidebarPrefs";
 import { saveViewMode } from "./lib/viewMode";
 import { PAGES } from "./pages";
 import { LiveOverview } from "./pages/LiveOverview";
+import { LiveCleanReview } from "./pages/LiveCleanReview";
+import { LiveApps } from "./pages/Apps";
 import { LiveHistory } from "./pages/LiveHistory";
 import { LiveCategories } from "./pages/LiveCategories";
 import { LiveScan } from "./pages/LiveScan";
@@ -81,7 +82,7 @@ function ActivePageContent() {
   const Body = page.Body;
 
   if (isDesktop()) {
-    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "storage" ? LiveStorage : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" || state.page === "transfers" ? TransfersWorkspace : null;
+    const LiveBody = state.page === "overview" ? LiveOverview : state.page === "review" ? LiveCleanReview : state.page === "apps" ? LiveApps : state.page === "scan" ? LiveScan : state.page === "duplicates" ? LiveDuplicates : state.page === "rules" ? LiveRules : state.page === "storage" ? LiveStorage : state.page === "history" ? LiveHistory : state.page === "devices" ? LiveDevices : state.page === "send" || state.page === "transfers" ? TransfersWorkspace : null;
     return (
       <div key={state.page} className="page-transition">
         {page.future && !LIVE_DESKTOP_PAGES.has(state.page)
@@ -162,7 +163,6 @@ function Shell() {
 
   useEffect(() => applyTheme(state.theme), [state.theme]);
   useEffect(() => saveViewMode(state.mode), [state.mode]);
-  useEffect(() => saveSidebar(state.sidebar), [state.sidebar]);
 
   useEffect(() => {
     const el = contentRef.current;
@@ -217,12 +217,12 @@ function Shell() {
           >
             {mode === "development" && <WindowChrome />}
           </div>
+          <TopNav />
           <div className="body">
-            <Sidebar />
             <main>
               {isDesktop() && <UpdateBanner />}
-              <PageHeader />
               <div className={`content${state.page === "categories" ? " categories-content" : ""}`} id="content" tabIndex={-1} ref={contentRef}>
+                <PageHeader />
                 <PageContent />
               </div>
             </main>

@@ -1,8 +1,10 @@
 import type { PageDef, PageKey } from "../types";
+import { appsPage } from "./Apps";
 import { categoriesPage } from "./Categories";
 import { devicesPage } from "./Devices";
 import { duplicatesPage } from "./Duplicates";
 import { historyPage } from "./History";
+import { reviewPage } from "./LiveCleanReview";
 import { aiPage, qrPage, searchPage, storagePage } from "./Insights";
 import { overviewPage } from "./Overview";
 import { rulesPage } from "./Rules";
@@ -13,6 +15,8 @@ import { transfersPage } from "./Transfers";
 
 export const PAGES: Record<PageKey, PageDef> = {
   overview: overviewPage,
+  review: reviewPage,
+  apps: appsPage,
   scan: scanPage,
   categories: categoriesPage,
   duplicates: duplicatesPage,

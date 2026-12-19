@@ -25,6 +25,7 @@ function OrganizeHeader() {
 
 export function PageHeader() {
   const { state } = useApp();
+  if (PAGES[state.page].ownHeading) return null;
   if (isDesktop() && isOrganizePage(state.page)) return <OrganizeHeader />;
   // Overview opens with its own welcome.
   if (isDesktop() && state.page === "overview") return null;

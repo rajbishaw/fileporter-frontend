@@ -4,30 +4,10 @@ import type {
   FileItem,
   FileType,
   HistoryEntry,
-  PageKey,
   Rule,
   SendItem,
   Transfer,
 } from "../types";
-import {
-  AppWindow,
-  ArrowLeftRight,
-  ChartPie,
-  FileSearch,
-  FolderCog,
-  FolderOpen,
-  History,
-  House,
-  LayoutDashboard,
-  Lightbulb,
-  QrCode,
-  Radar,
-  ScanSearch,
-  Settings,
-  Share2,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
 
 export const ICON: Record<FileType | "folder", string> = {
   doc: "📄",
@@ -113,19 +93,4 @@ export const SEND_POOL: SendItem[] = [
   { n: "Design assets", size: 310e6, t: "folder", c: 48 },
   { n: "standup-recording.mov", size: 96e6, t: "vid" },
   { n: "meeting-notes.txt", size: 9e3, t: "doc" },
-];
-
-export interface NavGroup {
-  g: string;
-  icon: LucideIcon;
-  future?: boolean;
-  items: [PageKey, LucideIcon, string][];
-}
-
-export const NAV: NavGroup[] = [
-  { g: "Start", icon: House, items: [["overview", LayoutDashboard, "Overview"]] },
-  { g: "Organize", icon: FolderOpen, items: [["scan", ScanSearch, "Clean up"], ["rules", FolderCog, "Folder Rules"], ["history", History, "History & Undo"]] },
-  { g: "Share", icon: Share2, items: [["devices", Radar, "Nearby Devices"], ["transfers", ArrowLeftRight, "Transfers"]] },
-  { g: "Insights", icon: Lightbulb, future: true, items: [["storage", ChartPie, "Storage Analytics"], ["ai", Sparkles, "AI Suggestions"], ["search", FileSearch, "Document Search"], ["qr", QrCode, "QR Pairing"]] },
-  { g: "App", icon: AppWindow, items: [["settings", Settings, "Settings"]] },
 ];
